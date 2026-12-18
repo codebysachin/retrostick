@@ -1,0 +1,6 @@
+#!/bin/sh
+cd /
+sync
+umount /roms || mount -o remount,ro /roms
+[ "$1" = reboot ] && exec reboot -f
+exec poweroff -f

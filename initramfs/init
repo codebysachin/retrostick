@@ -1,0 +1,30 @@
+#!/bin/sh
+# First program the kernel runs: finds the pen drive and starts the real system from it.
+export PATH=/bin
+mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev
+echo "Starting RetroStick..."
+for m in $(cat /modules.list); do modprobe "$m" 2>/dev/null; done
+mkdir -p /boot /ro /rw /new
+tries=0
+while [ $tries -lt 60 ]; do
+  for p in /sys/class/block/*; do
+    [ -e "$p/partition" ] || continue
+    d=/dev/${p##*/}
+    mount -t vfat -o ro "$d" /boot 2>/dev/null || continue
+    [ -f /boot/retrostick/system.sqfs ] && break 2
+    umount /boot
+  done
+  tries=$((tries+1)); sleep 0.5
+done
+if [ -f /boot/retrostick/system.sqfs ] \
+   && mount -t squashfs -o ro,loop /boot/retrostick/system.sqfs /ro \
+   && mount -t tmpfs -o size=50% tmpfs /rw && mkdir /rw/up /rw/work \
+   && mount -t overlay -o lowerdir=/ro,upperdir=/rw/up,workdir=/rw/work overlay /new; then
+  mount --move /boot /new/boot
+  mount --move /dev /new/dev; mount --move /proc /new/proc; mount --move /sys /new/sys
+  exec switch_root /new /sbin/init
+fi
+echo; echo "RetroStick could not find its files on the USB drive."
+echo "Try another USB port (USB 2.0 if you have one). Drives the PC can see:"
+cat /proc/partitions
+exec sh

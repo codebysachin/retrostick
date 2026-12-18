@@ -1,0 +1,15 @@
+#!/bin/bash
+# Builds dist/retrostick.img. Needs only Docker. ./make.sh [cores|launcher|rootfs|image|all]
+# ./make.sh test [a b safe mute] boots the image in virtual PCs and checks it; pictures land in out/shots.
+set -euo pipefail
+cd "$(dirname "$0")"; mkdir -p out/cores dist
+tool() { docker run --rm --cpus "${CPUS:-7}" "$@"; }
+toolbox() { docker build -q -t retrostick-build build >/dev/null; }
+cores() { tool -v retrostick-src:/src -v "$PWD/out/cores:/out" -v "$PWD/build:/build:ro" retrostick-build /build/cores.sh; }
+launcher() { tool -v "$PWD/launcher:/src-ro:ro" -v "$PWD/out:/out" -v retrostick-cargo:/work -v "$PWD/build:/build:ro" retrostick-build /build/launcher.sh; }
+rootfs() { tool -v "$PWD/out:/out" -v "$PWD/overlay:/overlay:ro" -v "$PWD/initramfs:/initramfs:ro" -v "$PWD/build:/build:ro" -v retrostick-apk:/apkcache retrostick-build /build/rootfs.sh; }
+image() { tool --platform linux/386 -v "$PWD/out:/out:ro" -v "$PWD/dist:/dist" -v "$PWD/boot:/boot-cfg:ro" -v "$PWD/build:/build:ro" alpine:3.23 sh /build/image.sh; }
+test_() { python3 tests/make_roms.py out/testroms
+  tool --memory 5g -v "$PWD:/p" -v retrostick-src:/vm retrostick-build sh -c 'apk add -q coreutils mtools dosfstools sfdisk && exec bash /p/tests/run.sh "$@"' sh "$@"; }
+toolbox
+case ${1:-all} in all) cores; launcher; rootfs; image ;; cores|launcher|rootfs|image) $1 ;; test) shift; test_ "$@" ;; *) echo "unknown step $1"; exit 2 ;; esac

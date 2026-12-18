@@ -1,0 +1,18 @@
+#!/bin/sh
+# Unmutes every card and prefers analogue output over HDMI.
+alsactl init >/dev/null 2>&1
+for c in /proc/asound/card[0-9]*; do
+  n=${c##*card}
+  for ctl in Master PCM Front Headphone Speaker "Line Out" "Master Mono"; do
+    amixer -q -c "$n" sset "$ctl" 85% unmute 2>/dev/null
+  done
+done
+pick=$(grep playback /proc/asound/pcm 2>/dev/null | grep -vi hdmi | head -1)
+[ -n "$pick" ] || pick=$(grep playback /proc/asound/pcm 2>/dev/null | head -1)
+[ -n "$pick" ] || exit 0
+card=$(echo "$pick" | cut -c1-2 | sed 's/^0//'); dev=$(echo "$pick" | cut -c4-5 | sed 's/^0//')
+cat > /etc/asound.conf <<C
+defaults.pcm.card $card
+defaults.pcm.device $dev
+defaults.ctl.card $card
+C

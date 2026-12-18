@@ -1,0 +1,4 @@
+::sysinit:/etc/rcS
+tty1::respawn:/usr/bin/session
+tty2::askfirst:/bin/sh
+::ctrlaltdel:/usr/bin/rs-halt reboot

@@ -1,0 +1,6 @@
+#!/bin/sh
+export HOME=/root PATH=/usr/bin:/bin:/usr/sbin:/sbin XDG_RUNTIME_DIR=/run
+launcher 2>/run/launcher.log
+cat /run/launcher.log
+echo "The menu stopped. If the screen stays like this, restart and pick 'Safe graphics'."
+sleep 5

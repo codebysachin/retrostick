@@ -1,0 +1,33 @@
+#!/bin/sh
+# Mounts the ROMS partition. On first boot it creates it in the unused space of the
+# drive we booted from, and only if that drive carries RetroStick's own disk id.
+DISK_ID=0x52535449
+part=$(awk '$2=="/boot"{print $1}' /proc/mounts)
+case $part in
+  *[0-9]p1) disk=${part%p1}; roms=${disk}p2 ;;
+  *1)       disk=${part%1};  roms=${disk}2 ;;
+esac
+ready() {
+  [ -b "$roms" ] || return 1
+  fsck.fat -a "$roms" >/run/fsck.log 2>&1
+  mount -t vfat -o rw,umask=0,utf8,noatime,flush "$roms" /roms
+}
+if [ -n "$disk" ] && [ "$(sfdisk --disk-id "$disk" 2>/dev/null)" = "$DISK_ID" ]; then
+  if [ ! -b "$roms" ]; then
+    echo "First start: preparing the ROMS partition..." > /dev/tty1
+    echo ',,0c' | sfdisk --append --no-reread --force "$disk" >/run/sfdisk.log 2>&1
+    partx -a --nr 2 "$disk" 2>/dev/null
+    udevadm settle --timeout=5
+    # This partition was created a moment ago, so any old data in that space is stale.
+    [ -b "$roms" ] && mkfs.vfat -F 32 -n ROMS "$roms" >>/run/sfdisk.log 2>&1
+  elif ! blkid -p "$roms" >/dev/null 2>&1 && [ "$(head -c 1048576 "$roms" | tr -d '\000' | wc -c)" = 0 ]; then
+    # Power was lost before formatting finished. A partition with any content is left alone.
+    mkfs.vfat -F 32 -n ROMS "$roms" >/run/sfdisk.log 2>&1
+  fi
+fi
+ready || mount -t tmpfs tmpfs /roms   # the menu still works, but nothing is saved
+cd /roms && mkdir -p bios saves states screenshots config logs \
+  nes snes megadrive segacd mastersystem gamegear gb gbc gba psx arcade atari2600 atari7800 lynx ngp wonderswan
+[ -f README.txt ] || cp /usr/share/retrostick/README.txt .
+[ -f config/retroarch.cfg ] || cp /etc/retrostick.cfg config/retroarch.cfg
+sync

@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Boots the image in QEMU and drives it. Usage: vm.py DISK OUTDIR STEP...
+Steps: wait:SECS  key:NAME[*N]  hold:NAME  shot:NAME  still:MAXSECS (until the picture stops changing)  off:MAXSECS (wait for power-off)
+       bootmenu:MAXSECS  menu:MAXSECS (until the launcher shows)  lit:MAXSECS (until a game draws)  mark:  then  change:MAXSECS (until the picture differs from the mark)"""
+import hashlib, os, socket, subprocess, sys, time
+disk, out, steps = sys.argv[1], sys.argv[2], sys.argv[3:]
+os.makedirs(out, exist_ok=True); sock = f"/tmp/mon{os.getpid()}"
+env = os.environ
+q = subprocess.Popen(["qemu-system-i386", "-M", "pc", "-cpu", env.get("CPU", "coreduo"), "-m", env.get("MEM", "512"), "-smp", env.get("SMP", "1"),
+    "-accel", "tcg,tb-size=256", "-vga", env.get("VGA", "std"), "-display", "none", "-serial", f"file:{out}/serial.log",
+    "-device", "usb-ehci,id=u", "-drive", f"if=none,id=d,file={disk},format=raw", "-device", "usb-storage,bus=u.0,drive=d,bootindex=1",
+    *([] if env.get("NOSOUND") else ["-audiodev", "none,id=a", "-device", "AC97,audiodev=a"]), "-net", "none", "-monitor", f"unix:{sock},server,nowait"])
+MENU = (b"\x14\x16\x1f", b"\x10\x14\x18", b"\x10\x14\x19", b"\x10\x14\x1b")  # launcher background in 32-bit and 16-bit colour
+t0 = time.time(); s = socket.socket(socket.AF_UNIX)
+for _ in range(100):
+    try: s.connect(sock); break
+    except OSError: time.sleep(.1)
+def cmd(c):
+    s.sendall(c.encode() + b"\n"); time.sleep(.35)
+def shot(name):
+    ppm = f"/tmp/{os.getpid()}-{name}.ppm"; cmd(f"screendump {ppm}"); time.sleep(.5); return ppm
+for i, st in enumerate(steps):
+    k, _, a = st.partition(":")
+    if k == "wait": time.sleep(float(a))
+    elif k == "key":
+        name, _, n = a.partition("*")
+        for _ in range(int(n or 1)): cmd(f"sendkey {name}")
+    elif k == "shot":
+        subprocess.run(["magick", shot(a), f"{out}/{a}.png"], check=True); print(f"[{time.time()-t0:.0f}s] {a}")
+    elif k == "hold": cmd(f"sendkey {a} 3000"); time.sleep(3)  # long enough for a slow emulated frame
+    elif k == "still":
+        last, same, end = None, 0, time.time() + float(a)
+        while same < 3 and time.time() < end:
+            time.sleep(1); h = hashlib.md5(open(shot("poll"), "rb").read()).hexdigest(); same = same + 1 if h == last else 0; last = h
+    elif k == "change":  # wait until the picture differs from the previous step's
+        end = time.time() + float(a)
+        while time.time() < end and hashlib.md5(open(shot("poll"), "rb").read()).hexdigest() == ref: time.sleep(1)
+        if time.time() >= end: print("NO CHANGE within", a)
+    elif k == "bootmenu":  # wait for the blue boot menu
+        end = time.time() + float(a)
+        while time.time() < end and open(shot("poll"), "rb").read().count(b"\0\0\xa8") < 10000: time.sleep(.1)  # VGA text-mode blue
+        if time.time() >= end: print("BOOT MENU NOT SEEN within", a)
+    elif k == "menu":  # wait until the launcher is on screen (its background colour in the corner)
+        end = time.time() + float(a)
+        while time.time() < end and open(shot("poll"), "rb").read().split(b"255\n", 1)[1][:3] not in MENU: time.sleep(.5)
+        if time.time() >= end: print("MENU NOT SEEN within", a)
+    elif k == "lit":  # wait until a game is drawing: centre pixel neither black nor the launcher's background
+        end = time.time() + float(a)
+        while time.time() < end:
+            hd, px = open(shot("poll"), "rb").read().split(b"255\n", 1); w, h = map(int, hd.split()[1:3])
+            o = (h // 2 * w + w // 2) * 3
+            if px[o:o+3] not in (b"\0\0\0", *MENU): break
+            time.sleep(.5)
+        else: print("NOTHING DRAWN within", a)
+    elif k == "mark": ref = hashlib.md5(open(shot("poll"), "rb").read()).hexdigest()
+    elif k == "off":
+        try: q.wait(float(a)); print(f"[{time.time()-t0:.0f}s] powered off cleanly")
+        except subprocess.TimeoutExpired: print("DID NOT POWER OFF")
+    if q.poll() is not None and k != "off" and not steps[i + 1:i + 2] == [x for x in steps[i + 1:i + 2] if x.startswith("off")]: print("qemu exited early at", st); break
+if q.poll() is None: cmd("quit"); q.wait(10)
