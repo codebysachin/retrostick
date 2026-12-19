@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Boots the image in QEMU and drives it. Usage: vm.py DISK OUTDIR STEP...
-Steps: wait:SECS  key:NAME[*N]  hold:NAME  press:NAME  dead:NAME  shot:NAME  still:MAXSECS (until the picture stops changing)  off:MAXSECS (wait for power-off)
+Steps: wait:SECS  splash:MAXSECS  restart:MAXSECS  key:NAME[*N]  hold:NAME  press:NAME  dead:NAME  shot:NAME  still:MAXSECS (until the picture stops changing)  off:MAXSECS (wait for power-off)
        bootmenu:MAXSECS  menu:MAXSECS (until the launcher shows)  lit:MAXSECS (until a game draws)  mark:  then  change:MAXSECS (until the picture differs from the mark)"""
-import hashlib, json, os, socket, subprocess, sys, time
+import hashlib, json, os, re, socket, subprocess, sys, time
 disk, out, steps = sys.argv[1], sys.argv[2], sys.argv[3:]
 os.makedirs(out, exist_ok=True); sock = f"/tmp/mon{os.getpid()}"
 env = os.environ
@@ -34,6 +34,18 @@ def grab():
     p = f"/tmp/{os.getpid()}-grab.ppm"; qmp("screendump", filename=p); return open(p, "rb").read()
 def centre(ppm):
     hd, px = ppm.split(b"255\n", 1); w, h = map(int, hd.split()[1:3]); o = (h // 2 * w + w // 2) * 3; return px[o:o+3]
+BOOT = b"P6\n640 480"  # size of the boot menu picture
+def logo(ppm): return len(re.findall(rb"[\xe0-\xe8][\x44-\x48][\x48-\x4c]", ppm)) > 2000  # the red of the logo, also in 16-bit colour
+def whole_logo(secs):  # the logo on a black screen, finished: two equal pictures in a row
+    last = None; end = time.time() + secs
+    while q.poll() is None and time.time() < end:
+        try: pic = grab()
+        except (OSError, ValueError): return None  # the PC just went off
+        if not pic.startswith(BOOT) and pic[-3:] == b"\0\0\0" and logo(pic):
+            if pic == last: return pic
+            last = pic
+        time.sleep(.05)
+def save(ppm, name): subprocess.run(["magick", "-", f"{out}/{name}.png"], input=ppm, check=True)
 def qkey(name, down): qmp("input-send-event", events=[{"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": name}}}])
 for i, st in enumerate(steps):
     k, _, a = st.partition(":")
@@ -65,13 +77,15 @@ for i, st in enumerate(steps):
         end = time.time() + float(a)
         while time.time() < end and hashlib.md5(open(shot("poll"), "rb").read()).hexdigest() == ref: time.sleep(1)
         if time.time() >= end: print("NO CHANGE within", a)
-    elif k == "bootmenu":  # wait for the blue boot menu
+    elif k == "bootmenu":  # wait for the boot menu: the logo on a 640 x 480 screen
         end = time.time() + float(a)
-        while time.time() < end and open(shot("poll"), "rb").read().count(b"\0\0\xa8") < 10000: time.sleep(.1)  # VGA text-mode blue
+        while time.time() < end and not ((pic := grab()).startswith(BOOT) and logo(pic)): time.sleep(.1)
         if time.time() >= end: print("BOOT MENU NOT SEEN within", a)
     elif k == "menu":  # wait until the launcher is on screen (its background colour in the corner)
-        end = time.time() + float(a)
-        while time.time() < end and open(shot("poll"), "rb").read().split(b"255\n", 1)[1][:3] not in MENU: time.sleep(.5)
+        end = time.time() + float(a); logos = []
+        while time.time() < end and (pic := grab()).split(b"255\n", 1)[1][:3] not in MENU:
+            if not pic.startswith(BOOT) and logo(pic) and pic not in logos: logos.append(pic); save(pic, f"logo_{len(logos)}")
+            time.sleep(.2)
         if time.time() >= end: print("MENU NOT SEEN within", a)
     elif k == "lit":  # wait until a game is drawing: centre pixel neither black nor the launcher's background
         end = time.time() + float(a)
@@ -82,7 +96,18 @@ for i, st in enumerate(steps):
             time.sleep(.5)
         else: print("NOTHING DRAWN within", a)
     elif k == "mark": ref = hashlib.md5(open(shot("poll"), "rb").read()).hexdigest()
+    elif k == "splash":  # wait for the logo that shows while the system starts
+        pic = whole_logo(float(a))
+        if pic: save(pic, "splash_start"); print("logo while starting")
+        else: print("LOGO NOT SEEN within", a)
+    elif k == "restart":  # the logo, then the boot menu again
+        pic = whole_logo(float(a)); end = time.time() + float(a)
+        if pic: save(pic, "splash_restart"); print("logo while restarting")
+        while time.time() < end and not ((pic := grab()).startswith(BOOT) and logo(pic)): time.sleep(.1)
+        print("boot menu after restarting" if time.time() < end else "DID NOT RESTART")
     elif k == "off":
+        pic = whole_logo(float(a))
+        if pic: save(pic, "splash_off"); print("logo while shutting down")
         try: q.wait(float(a)); print(f"[{time.time()-t0:.0f}s] powered off cleanly")
         except subprocess.TimeoutExpired: print("DID NOT POWER OFF")
     if q.poll() is not None and k != "off" and not steps[i + 1:i + 2] == [x for x in steps[i + 1:i + 2] if x.startswith("off")]: print("qemu exited early at", st); break

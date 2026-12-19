@@ -14,7 +14,7 @@ ready() {
 }
 if [ -n "$disk" ] && [ "$(sfdisk --disk-id "$disk" 2>/dev/null)" = "$DISK_ID" ]; then
   if [ ! -b "$roms" ]; then
-    echo "First start: preparing the ROMS partition..." > /dev/tty1
+    rs-splash "First start: preparing the ROMS partition..."
     echo ',,0c' | sfdisk --append --no-reread --force "$disk" >/run/sfdisk.log 2>&1
     partx -a --nr 2 "$disk" 2>/dev/null
     udevadm settle --timeout=5

@@ -74,7 +74,7 @@ Minimum: a CPU with SSE2 (Pentium 4, Pentium M, Atom or newer) and 512 MB of RAM
 
 ## If something goes wrong
 
-- **Black screen:** pick **Safe graphics** in the blue boot menu. It is slower.
+- **Black screen:** pick **Safe graphics** in the boot menu. It is slower.
 - **A game fails:** see `logs/game.log` on `ROMS`. `logs/boot.log` lists the hardware found.
 - **No boot at all:** try a USB 2.0 port, then **Show boot messages**.
 
@@ -98,6 +98,7 @@ Nothing is published if a check fails. **Run workflow** on the Actions page buil
 
 | Folder | Contents |
 |---|---|
+| `branding/` | The logo: Aseprite files, PNGs, and `logo.py`, which draws them and the copies used while starting |
 | `launcher/` | The menu, in Rust; draws straight to the screen with no desktop |
 | `overlay/` | Start-up scripts and settings copied into the system |
 | `initramfs/` | Finds the pen drive at boot |

@@ -11,6 +11,7 @@ udevadm trigger --type=subsystems --action=add
 udevadm trigger --type=devices --action=add
 udevadm settle --timeout=20
 [ -e /dev/fb0 ] || { modprobe simpledrm; udevadm settle --timeout=5; } 2>/dev/null
+rs-splash "Starting..."
 for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do [ -e "$g" ] && echo performance > "$g" 2>/dev/null; done
 rs-roms
 rs-sound

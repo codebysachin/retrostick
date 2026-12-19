@@ -1,9 +1,10 @@
 #!/bin/sh
 export HOME=/root PATH=/usr/bin:/bin:/usr/sbin:/sbin XDG_RUNTIME_DIR=/run
-# The text screen still holds the blue boot menu. Wipe it, so it does not reappear between games or at power-off.
+# The text screen still holds the boot menu. Wipe it, so it does not reappear between games or at power-off.
 stty -echo 2>/dev/null   # menu key presses should not show up as text either
 printf '\033[2J\033[H\033[?25l'
 launcher 2>/run/launcher.log
+launcher --text
 cat /run/launcher.log
 echo "The menu stopped. If the screen stays like this, restart and pick 'Safe graphics'."
 sleep 5

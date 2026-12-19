@@ -1,8 +1,8 @@
 #!/bin/sh
 cd /
-if [ "$1" = reboot ]; then msg=Restarting; else msg="Shutting down"; fi
-printf '\033[2J\033[H\033[?25l%s...\n' "$msg" > /dev/tty1
+if [ "$1" = reboot ]; then rs-splash "Restarting..."; else rs-splash "Shutting down..."; fi
 sync
 umount /roms || mount -o remount,ro /roms
+sleep 1   # everything is saved by now; leave the logo up long enough to be seen
 [ "$1" = reboot ] && exec reboot -f
 exec poweroff -f

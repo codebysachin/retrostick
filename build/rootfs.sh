@@ -22,7 +22,7 @@ cp /out/cores/*_libretro.so "$R/usr/lib/libretro/"
 cp -r /overlay/etc /overlay/usr "$R/"
 install -Dm755 /out/launcher "$R/usr/bin/launcher"
 install -Dm644 /overlay/README.txt "$R/usr/share/retrostick/README.txt"
-chmod 755 "$R"/etc/rcS "$R"/usr/bin/{rs-roms,rs-sound,rs-halt,session,run-game}
+chmod 755 "$R"/etc/rcS "$R"/usr/bin/{rs-roms,rs-sound,rs-halt,rs-splash,session,run-game}
 mkdir -p "$R"/{roms,boot,proc,sys,dev,run,tmp,root}
 
 K=$(ls "$R/lib/modules")

@@ -1,5 +1,6 @@
 mod hw;
 mod keys;
+mod logo;
 mod systems;
 mod ui;
 
@@ -59,6 +60,19 @@ fn main() {
         return;
     }
 
+    // launcher --splash TEXT   the logo with a line of text; it stays on screen after this program ends
+    if args.get(1).map(String::as_str) == Some("--splash") {
+        let Ok(mut screen) = hw::Screen::open() else { std::process::exit(1) };
+        hw::console_graphics(true);
+        let (w, h) = screen.size();
+        let mut cv = Canvas::new(w, h);
+        logo::splash(&mut cv, &mut text, args.get(2).map_or("", |s| s));
+        screen.show(&cv);
+        return;
+    }
+    // launcher --text   gives the screen back to the text console
+    if args.get(1).map(String::as_str) == Some("--text") { return hw::console_graphics(false); }
+
     let mut ui = Ui::new(ui::sections(Path::new(ROMS), builtin()), Keys::load(Path::new(KEYS)));
     // Written on every start, so games always use what the Controls screen shows.
     if let Err(e) = ui.keys.save(Path::new(KEYS)) { eprintln!("launcher: could not save the keys: {e}"); }
@@ -92,7 +106,6 @@ fn main() {
                 }
                 Action::SaveKeys => save_keys(&mut ui),
                 a => {
-                    hw::console_graphics(false);
                     let _ = Command::new("/usr/bin/rs-halt").arg(if a == Action::Reboot { "reboot" } else { "poweroff" }).status();
                 }
             }

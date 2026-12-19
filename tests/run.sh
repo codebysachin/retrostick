@@ -35,11 +35,11 @@ for n in $VMS; do case $n in keys|pad|ds4)
   mtype -i $D/$n.img@@$OFF ::/config/retroarch.cfg | sed 's/^\(input_menu_toggle_gamepad_combo\) = .*/\1 = "0"/' > /tmp/ra.cfg
   grep -q 'menu_toggle_gamepad_combo = "0"' /tmp/ra.cfg || exit 1; mcopy -o -i $D/$n.img@@$OFF /tmp/ra.cfg ::/config/retroarch.cfg ;; esac; done
 game() { echo "key:ret mark: key:ret change:90 lit:60 still:20 shot:$1 hold:esc menu:40 wait:1"; }
-A="menu:200 still:15 shot:0_menu"; for g in 1_nes 2_snes 3_megadrive 4_gbc; do A+=" $(game $g) key:esc key:down"; done
-B="menu:200 key:down*4"; for g in 5_gba 6_psx; do B+=" $(game $g) key:esc key:down"; done
+A="menu:200 still:15 shot:0_menu"; for g in 1_nes 2_snes 3_megadrive 4_gbc; do A+=" $(game $g) key:esc key:down"; done; A+=" key:up*6 wait:1 shot:restart_chosen key:ret restart:60"
+B="bootmenu:40 shot:bootmenu splash:200 menu:200 key:down*4"; for g in 5_gba 6_psx; do B+=" $(game $g) key:esc key:down"; done
 B+=" key:ret mark: key:ret change:90 menu:90 still:15 shot:7_arcade_error key:ret key:esc key:down"
 B+=" $(game 8_2048) key:down mark: key:ret change:90 lit:60 still:8 shot:9_mrboom hold:esc menu:40 key:esc key:up*2 wait:1 key:down*2 key:down*4 key:ret off:40"
-SAFE="bootmenu:40 wait:0.5 key:down shot:s_bootmenu key:ret menu:200 still:15 shot:s_menu $(game s_2048) key:esc key:up key:ret off:40"
+SAFE="bootmenu:40 wait:0.5 key:down shot:s_bootmenu key:ret splash:200 menu:200 still:15 shot:s_menu $(game s_2048) key:esc key:up key:ret off:40"
 MUTE="menu:200 key:down $(game m_snes) key:esc key:down $(game m_megadrive)"
 PAD="b:z y:a select:shift_r start:ret up:up down:down left:left right:right a:x x:s l:q r:w"
 KEYS="menu:200 key:ret mark: key:ret change:90 lit:60 still:20 shot:idle"; for p in $PAD; do KEYS+=" press:${p#*:}"; done
@@ -75,10 +75,12 @@ check() { if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: expected 
 # Colours may differ by up to 8 of 255 per channel: 16-bit screens and the GPU path round differently.
 colour() { local got; got=$(magick "$2" -gravity center -crop 1x1+0+0 -depth 8 rgb:- 2>/dev/null | od -An -tu1)
   if python3 -c 'import sys; g=list(map(int,sys.argv[1].split())); w=bytes.fromhex(sys.argv[2]); sys.exit(len(g)!=3 or any(abs(x-y)>8 for x,y in zip(g,w)))' "$got" $3; then echo "PASS $1"; else echo "FAIL $1: wanted $3, got $got"; bad=1; fi; }
-if has a; then colour nes $O/a/1_nes.png 4ADF4A; colour snes $O/a/2_snes.png FF0000; colour megadrive $O/a/3_megadrive.png 0000EF; colour gbc $O/a/4_gbc.png EFA27B; fi
+if has a; then colour nes $O/a/1_nes.png 4ADF4A; colour snes $O/a/2_snes.png FF0000; colour megadrive $O/a/3_megadrive.png 0000EF; colour gbc $O/a/4_gbc.png EFA27B
+  check logo-restarting "$(grep -c '^logo while restarting' $O/a/log)" 1; check restarts "$(grep -c '^boot menu after restarting' $O/a/log)" 1; fi
 if has b; then colour gba $O/b/5_gba.png FF00FF; colour psx $O/b/6_psx.png 00CBCE; colour arcade-error-box $O/b/7_arcade_error.png 5A2430; colour 2048 $O/b/8_2048.png FAF8EF
+  for l in bootmenu "while starting" "while shutting down"; do check "logo-${l##* }" "$(grep -c "\(logo $l\|\] $l\)\$" $O/b/log)" 1; done
   check poweroff "$(grep -c 'powered off cleanly' $O/b/log)" 1; fi
-if has safe; then colour safe-game $O/safe/s_2048.png FAF8EF; check safe-mode-used "$(grep -c nomodeset $O/safe/boot.log | sed 's/[1-9].*/yes/')" yes
+if has safe; then check logo-safe-graphics "$(grep -c '^logo while' $O/safe/log)" 2; colour safe-game $O/safe/s_2048.png FAF8EF; check safe-mode-used "$(grep -c nomodeset $O/safe/boot.log | sed 's/[1-9].*/yes/')" yes
   check safe-poweroff "$(grep -c 'powered off cleanly' $O/safe/log)" 1; fi
 if has mute; then colour no-sound-snes $O/mute/m_snes.png FF0000; colour no-sound-megadrive $O/mute/m_megadrive.png 0000EF; check no-sound-card "$(grep -c "cannot find card '0'" $O/mute/game.log)" 1; fi
 c=(FF0000 00FF00 0000FF FFFF00 FF00FF 00FFFF FF7B00 7B00FF 007B00 7B0000 00007B FF7BFF); i=0

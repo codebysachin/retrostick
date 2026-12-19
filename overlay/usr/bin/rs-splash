@@ -1,0 +1,6 @@
+#!/bin/sh
+# rs-splash TEXT: shows the logo with a line of text. Falls back to plain text when there is no
+# picture to draw on, or when "Show boot messages" was chosen.
+if ! grep -q ignore_loglevel /proc/cmdline && launcher --splash "$1" 2>/dev/null; then exit 0; fi
+launcher --text 2>/dev/null
+echo "$1" > /dev/tty1
