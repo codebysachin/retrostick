@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="branding/logo-8x.png" alt="RetroStick logo: a red game controller shaped like a pen drive" width="460">
+</p>
+
 # RetroStick
 
 A small retro gaming system for old 32-bit PCs that boots from a pen drive. The image is
