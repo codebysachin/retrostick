@@ -86,7 +86,13 @@ pub fn axis_dir(v: i32, min: i32, max: i32) -> i32 {
 }
 
 impl Input {
-    pub fn new() -> Self { Input { devs: HashMap::new(), held: None, axis: HashMap::new(), scanned: None } }
+    /// Opens the keyboard and controllers right away: create this before drawing, so that a key pressed
+    /// the moment the menu appears is not lost.
+    pub fn new() -> Self {
+        let mut i = Input { devs: HashMap::new(), held: None, axis: HashMap::new(), scanned: None };
+        i.rescan();
+        i
+    }
     /// Picks up controllers plugged in while running.
     fn rescan(&mut self) {
         if self.scanned.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) { return; }
