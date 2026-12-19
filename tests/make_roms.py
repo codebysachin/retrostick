@@ -28,6 +28,27 @@ rom[0x7fdc:0x7fe0] = b"\xff\xff\0\0"; rom[0x7ffc:0x7ffe] = b"\x00\x80"
 s = sum(rom) & 0xffff; rom[0x7fdc:0x7fe0] = struct.pack("<HH", s ^ 0xffff, s)
 put("snes/Red Test.sfc", rom)
 
+# SNES button tester: the screen shows one colour per button, grey when none is held.
+PAD = "b y select start up down left right a x l r none".split()
+PAD_RGB = [(31,0,0), (0,31,0), (0,0,31), (31,31,0), (31,0,31), (0,31,31), (31,15,0), (15,0,31), (0,15,0), (15,0,0), (0,0,15), (31,15,31), (15,15,15)]
+code = bytes.fromhex("78" "18fb" "e230" "a9808d0021" "9c2121" "a90f8d0021" "a9018d0042")
+loop = len(code)
+code += bytes.fromhex("ad1242" "10fb" "ad1242" "2901" "d0f9" "a200"          # wait for vblank and the pad
+                      "ad1942" "0a" "b00e" "e8" "e008" "d0f8"                  # B Y Select Start Up Down Left Right
+                      "ad1842" "0a" "b005" "e8" "e00c" "d0f8"                  # A X L R
+                      "ea" "8a0aaa" "9c2121" "bd00908d2221" "e8" "bd00908d2221" "ad1242" "30fb")
+# The first branch lands on the nop after the second loop.
+i = code.index(bytes.fromhex("0ab00e")) + 3; j = code.index(bytes.fromhex("ea8a0aaa"))
+code = bytearray(code); code[i - 1] = j - i
+k = code.index(bytes.fromhex("0ab005e8e00c")) + 3; code[k - 1] = j - k
+code += bytes([0x80, (loop - len(code) - 2) & 0xff])
+rom = bytearray(bytes(code).ljust(0x20000, b"\0"))
+for n, (r, g, b) in enumerate(PAD_RGB): rom[0x1000 + 2 * n:0x1002 + 2 * n] = struct.pack("<H", r | g << 5 | b << 10)
+rom[0x7fc0:0x7fdc] = b"PAD TEST".ljust(21) + bytes([0x20, 0, 7, 0, 1, 0, 0])
+rom[0x7fdc:0x7fe0] = b"\xff\xff\0\0"; rom[0x7ffc:0x7ffe] = b"\x00\x80"
+s = sum(rom) & 0xffff; rom[0x7fdc:0x7fe0] = struct.pack("<HH", s ^ 0xffff, s)
+put("../testroms-keys/Pad Test.sfc", rom)
+
 # Game Boy Color: white-to-orange palette on an empty background.
 rom = bytearray(0x8000); rom[0x100:0x104] = b"\x00\xc3\x50\x01"
 logo = bytes.fromhex("ceed6666cc0d000b03730083000c000d0008111f8889000edccc6ee6ddddd999bbbb67636e0eecccdddc999fbbb9333e")

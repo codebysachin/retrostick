@@ -1,4 +1,5 @@
 //! Menu state and drawing. Knows nothing about the hardware, so it runs in tests.
+use crate::keys::{Keys, BUTTONS};
 use crate::systems::{Game, SYSTEMS};
 use fontdue::{Font, FontSettings};
 use std::collections::HashMap;
@@ -55,25 +56,30 @@ impl Text {
 pub enum Key { Up, Down, PageUp, PageDown, Ok, Back }
 
 #[derive(Debug, PartialEq)]
-pub enum Action { None, Play(Game), Rescan, Reboot, PowerOff }
+pub enum Action { None, Play(Game), SetKey(usize), SaveKeys, Rescan, Reboot, PowerOff }
 
 pub struct Section { pub name: String, pub color: u32, pub games: Vec<Game> }
 
-const MENU: [&str; 3] = ["Rescan games", "Restart", "Shut down"];
+const MENU: [&str; 4] = ["Controls", "Rescan games", "Restart", "Shut down"];
 
 pub struct Ui {
     pub sections: Vec<Section>,
     pub open: Option<usize>,
     sel: usize,
     home_sel: usize,
+    controls: bool,
+    pub keys: Keys,
+    /// The button that is waiting for its new key.
+    pub waiting: Option<usize>,
     pub message: Option<String>,
 }
 
 impl Ui {
-    pub fn new(sections: Vec<Section>) -> Self {
-        Ui { sections, open: None, sel: 0, home_sel: 0, message: None }
+    pub fn new(sections: Vec<Section>, keys: Keys) -> Self {
+        Ui { sections, open: None, sel: 0, home_sel: 0, controls: false, keys, waiting: None, message: None }
     }
     fn len(&self) -> usize {
+        if self.controls { return BUTTONS.len() + 1; } // the last row restores the standard keys
         match self.open { Some(i) => self.sections[i].games.len(), None => self.sections.len() + MENU.len() }
     }
     pub fn key(&mut self, k: Key) -> Action {
@@ -84,7 +90,12 @@ impl Ui {
             Key::Down => self.sel = (self.sel + 1) % n,
             Key::PageUp => self.sel = self.sel.saturating_sub(10),
             Key::PageDown => self.sel = (self.sel + 10).min(n - 1),
-            Key::Back => if self.open.take().is_some() { self.sel = self.home_sel },
+            Key::Back => if self.open.take().is_some() || std::mem::take(&mut self.controls) { self.sel = self.home_sel },
+            Key::Ok if self.controls => {
+                if self.sel < BUTTONS.len() { return Action::SetKey(self.sel); }
+                self.keys = Keys::default();
+                return Action::SaveKeys;
+            }
             Key::Ok => match self.open {
                 Some(i) => if let Some(g) = self.sections[i].games.get(self.sel) { return Action::Play(g.clone()) },
                 None if self.sel < self.sections.len() => {
@@ -92,7 +103,12 @@ impl Ui {
                     self.open = Some(self.sel);
                     self.sel = 0;
                 }
-                None => return match self.sel - self.sections.len() { 0 => Action::Rescan, 1 => Action::Reboot, _ => Action::PowerOff },
+                None => match self.sel - self.sections.len() {
+                    0 => { self.home_sel = self.sel; self.controls = true; self.sel = 0; }
+                    1 => return Action::Rescan,
+                    2 => return Action::Reboot,
+                    _ => return Action::PowerOff,
+                },
             },
         }
         Action::None
@@ -105,6 +121,7 @@ impl Ui {
         cv.rect(0, 0, w, h, BG);
         let (head, accent) = match self.open {
             Some(i) => (self.sections[i].name.as_str(), self.sections[i].color),
+            None if self.controls => ("Controls (keyboard)", 0xF2B632),
             None => ("RetroStick", 0xF2B632),
         };
         t.draw(cv, head, m, (u * 2.1) as i32, u * 1.3, FG, w - 2 * m);
@@ -119,6 +136,8 @@ impl Ui {
             let y = top + line as i32 * row;
             let (label, right, color) = match self.open {
                 Some(s) => (self.sections[s].games[i].title.clone(), String::new(), accent),
+                None if self.controls && i < BUTTONS.len() => (BUTTONS[i].0.to_string(), self.keys.label(i).to_string(), accent),
+                None if self.controls => ("Restore standard keys".to_string(), String::new(), DIM),
                 None if i < self.sections.len() => {
                     let s = &self.sections[i];
                     (s.name.clone(), s.games.len().to_string(), s.color)
@@ -141,10 +160,17 @@ impl Ui {
             let y = top + (track - bar) * first as i32 / (n - visible).max(1) as i32;
             cv.rect(w - m / 2, y, 4, bar, 0x4A5066);
         }
-        if self.open.is_none() && self.sections.iter().all(|s| s.name == "Built-in games") {
+        if self.open.is_none() && !self.controls && self.sections.iter().all(|s| s.name == "Built-in games") {
             t.draw(cv, "No games yet: copy ROMs to the ROMS drive, one folder per console.", m + 8, h - (u * 2.2) as i32, u * 0.7, 0xF2B632, w - 2 * m);
         }
-        t.draw(cv, "A / Enter: select    B / Esc: back    In a game: Select+Start or Esc quits", m + 8, h - (u * 0.7) as i32, u * 0.62, DIM, w - 2 * m);
+        let help = if self.controls { "Enter: change the key    Esc: back    In a game: Esc quits, F1 opens emulator settings" }
+            else { "A / Enter: select    B / Esc: back    In a game: Select+Start or Esc quits" };
+        t.draw(cv, help, m + 8, h - (u * 0.7) as i32, u * 0.62, DIM, w - 2 * m);
+        if let Some(b) = self.waiting {
+            cv.rect(m, h / 2 - (u * 2.0) as i32, w - 2 * m, (u * 4.0) as i32, 0x2B4A6F);
+            t.draw(cv, &format!("Press the new key for {}", BUTTONS[b].0), m + 16, h / 2 + (u * 0.1) as i32, u * 0.8, FG, w - 2 * m - 32);
+            t.draw(cv, "Esc: cancel", m + 16, h / 2 + (u * 1.3) as i32, u * 0.65, 0xC5D3E3, w - 2 * m - 32);
+        }
         if let Some(msg) = &self.message {
             cv.rect(m, h / 2 - (u * 2.0) as i32, w - 2 * m, (u * 4.0) as i32, 0x5A2430);
             t.draw(cv, msg, m + 16, h / 2 + (u * 0.1) as i32, u * 0.8, FG, w - 2 * m - 32);
@@ -168,7 +194,7 @@ mod tests {
     use super::*;
     fn ui(n: usize) -> Ui {
         let games = (0..n).map(|i| Game { title: format!("Game {i}"), path: None, core: "x".into() }).collect();
-        Ui::new(vec![Section { name: "S".into(), color: 1, games }])
+        Ui::new(vec![Section { name: "S".into(), color: 1, games }], Keys::default())
     }
     #[test]
     fn open_play_and_back() {
@@ -190,8 +216,23 @@ mod tests {
     }
     #[test]
     fn no_sections_still_works() {
-        let mut u = Ui::new(vec![]);
+        let mut u = Ui::new(vec![], Keys::default());
+        u.key(Key::Down);
         assert_eq!(u.key(Key::Ok), Action::Rescan);
+    }
+    #[test]
+    fn controls_screen() {
+        let mut u = ui(1);
+        u.key(Key::Down); // Controls comes after the one section
+        assert_eq!(u.key(Key::Ok), Action::None);
+        u.key(Key::Down);
+        assert_eq!(u.key(Key::Ok), Action::SetKey(1));
+        u.keys.set(1, 37);
+        u.key(Key::Up); u.key(Key::Up); // wraps to "Restore standard keys"
+        assert_eq!(u.key(Key::Ok), Action::SaveKeys);
+        assert_eq!(u.keys, Keys::default());
+        u.key(Key::Back);
+        assert_eq!((u.controls, u.sel), (false, 1));
     }
     #[test]
     fn draws_at_odd_sizes() {
@@ -203,6 +244,11 @@ mod tests {
             u.key(Key::Ok);
             u.key(Key::Up);
             u.message = Some("a very long message ".repeat(20));
+            u.draw(&mut cv, &mut t);
+            u.key(Key::Ok); // closes the message
+            u.key(Key::Back); u.key(Key::Down); u.key(Key::Ok);
+            assert!(u.controls);
+            u.waiting = Some(4);
             u.draw(&mut cv, &mut t);
             assert!(cv.px.iter().any(|p| *p == 0xF2F4F8));
         }

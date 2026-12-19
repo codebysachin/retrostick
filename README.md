@@ -47,7 +47,20 @@ gunzip -c retrostick.img.gz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progre
 | Move / select / back | D-pad, A, B | Arrows, Enter, Esc |
 | Quit a game | Select + Start | Esc |
 | Emulator settings | Hold Start | F1 |
-| In-game buttons | as labelled | Arrows, Z, X, A, S, Enter, right Shift |
+
+| Console button | Standard key | | Console button | Standard key |
+|---|---|---|---|---|
+| D-pad | Arrow keys | | L / R | Q / W |
+| A (Circle) | X | | L2 / R2 | 1 / 2 |
+| B (Cross) | Z | | L3 / R3 | 3 / 4 |
+| X (Triangle) | S | | Select | Right Shift |
+| Y (Square) | A | | Start | Enter |
+
+Choose **Controls** in the menu to change any key. Esc and F1-F12 stay reserved. Holding Start for two
+seconds opens the emulator settings. These keys are for player 1 on the keyboard. Controllers are set up
+automatically and can be changed in the emulator settings. Use a USB cable: there is no Bluetooth.
+The 8BitDo SN30 Pro (X-input mode) and PS4 controllers have their own button profiles,
+tested with simulated controllers.
 
 ## What runs
 

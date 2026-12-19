@@ -1,13 +1,16 @@
 mod hw;
+mod keys;
 mod systems;
 mod ui;
 
 use std::{path::{Path, PathBuf}, process::Command, time::{Duration, Instant}};
+use keys::Keys;
 use systems::Game;
 use ui::{Action, Canvas, Text, Ui};
 
 const CORES: &str = "/usr/lib/libretro";
 const ROMS: &str = "/roms";
+const KEYS: &str = "/roms/config/keys.cfg";
 
 fn core_path(core: &str) -> PathBuf { Path::new(CORES).join(format!("{core}_libretro.so")) }
 
@@ -34,6 +37,10 @@ fn play(g: &Game) -> Option<String> {
     }
 }
 
+fn save_keys(ui: &mut Ui) {
+    if let Err(e) = ui.keys.save(Path::new(KEYS)) { ui.message = Some(format!("Could not save the keys: {e}")); }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let mut text = Text::new();
@@ -41,7 +48,7 @@ fn main() {
     if args.get(1).map(String::as_str) == Some("--screenshot") {
         let (w, h) = args[3].split_once('x').expect("WxH");
         let mut cv = Canvas::new(w.parse().unwrap(), h.parse().unwrap());
-        let mut u = Ui::new(ui::sections(Path::new(&args[4]), builtin()));
+        let mut u = Ui::new(ui::sections(Path::new(&args[4]), builtin()), Keys::default());
         for k in args.get(5).map_or("", |s| s).chars() {
             u.key(match k { 'd' => ui::Key::Down, 'u' => ui::Key::Up, 'b' => ui::Key::Back, _ => ui::Key::Ok });
         }
@@ -52,7 +59,9 @@ fn main() {
         return;
     }
 
-    let mut ui = Ui::new(ui::sections(Path::new(ROMS), builtin()));
+    let mut ui = Ui::new(ui::sections(Path::new(ROMS), builtin()), Keys::load(Path::new(KEYS)));
+    // Written on every start, so games always use what the Controls screen shows.
+    if let Err(e) = ui.keys.save(Path::new(KEYS)) { eprintln!("launcher: could not save the keys: {e}"); }
     loop {
         let mut screen = match hw::Screen::open() {
             Ok(s) => s,
@@ -68,7 +77,20 @@ fn main() {
             match ui.key(input.next()) {
                 Action::None => {}
                 Action::Play(g) => break g,
-                Action::Rescan => ui = Ui::new(ui::sections(Path::new(ROMS), builtin())),
+                Action::Rescan => ui = Ui::new(ui::sections(Path::new(ROMS), builtin()), ui.keys),
+                Action::SetKey(button) => {
+                    ui.waiting = Some(button);
+                    ui.draw(&mut cv, &mut text);
+                    screen.show(&cv);
+                    let code = input.capture();
+                    ui.waiting = None;
+                    match code {
+                        Some(c) if Keys::usable(c) => { ui.keys.set(button, c); save_keys(&mut ui); }
+                        Some(_) => ui.message = Some("That key cannot be used here. Pick another one.".into()),
+                        None => {}
+                    }
+                }
+                Action::SaveKeys => save_keys(&mut ui),
                 a => {
                     hw::console_graphics(false);
                     let _ = Command::new("/usr/bin/rs-halt").arg(if a == Action::Reboot { "reboot" } else { "poweroff" }).status();

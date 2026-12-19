@@ -1,10 +1,13 @@
 #!/bin/bash
 # Full check, inside the toolbox: first boot, then several VMs side by side, each with its own disk.
 # Usage: run.sh [VM...]   a, b: games   safe: safe graphics   mute: PC without a sound card
+#   keys: every button, and changing keys on the Controls screen
+#   pad: a simulated 8BitDo SN30 Pro, in the menu and in a game
+#   ds4: the same with a simulated PS4 controller
 #   drivers: loads the drivers for real PC graphics and USB sound, which no VM here uses by itself
 set -uo pipefail
-export MTOOLS_SKIP_CHECK=1; O=/p/out/shots; D=/vm/test; VMS=${*:-a b safe mute drivers}; DRV=; [[ " $VMS " = *" drivers "* ]] && { DRV=1; VMS=${VMS//drivers/}; }
-mkdir -p $D $O/{first,a,b,safe,mute,drivers}
+export MTOOLS_SKIP_CHECK=1; O=/p/out/shots; D=/vm/test; VMS=${*:-a b safe mute keys pad ds4 drivers}; DRV=; [[ " $VMS " = *" drivers "* ]] && { DRV=1; VMS=${VMS//drivers/}; }
+mkdir -p $D $O/{first,a,b,safe,mute,keys,pad,ds4,drivers}
 for n in first $VMS; do find $O/$n -type f -delete; done
 vm() { timeout 900 python3 /p/tests/vm.py "$@" 2>&1 | grep -v '^audio'; }
 cp --sparse=always /p/dist/retrostick.img $D/first.img; truncate -s 7800000000 $D/first.img
@@ -22,18 +25,41 @@ echo "== first boot"; vm $D/first.img $O/first menu:200 still:15 shot:menu key:u
 OFF=$(sfdisk -d $D/first.img | awk -F'[=,]' '/start=/{o=$2} END{print o*512}')
 for n in $VMS; do cp --sparse=always $D/first.img $D/$n.img; done
 echo "not a real rom" > /tmp/broken.zip
-for n in $(echo $VMS | tr " " "\n" | grep -v safe); do
+for n in $(echo $VMS | tr " " "\n" | grep -vE 'safe|keys|pad|ds4'); do
   for d in /p/out/testroms/*/; do mcopy -o -i $D/$n.img@@$OFF "$d"* "::/$(basename "$d")/"; done
   mcopy -o -i $D/$n.img@@$OFF /tmp/broken.zip ::/arcade/
 done
+# Slow emulation needs long key presses, so holding Start must not open the emulator's settings on these test drives.
+for n in $VMS; do case $n in keys|pad|ds4)
+  mcopy -o -i $D/$n.img@@$OFF "/p/out/testroms-keys/Pad Test.sfc" ::/snes/
+  mtype -i $D/$n.img@@$OFF ::/config/retroarch.cfg | sed 's/^\(input_menu_toggle_gamepad_combo\) = .*/\1 = "0"/' > /tmp/ra.cfg
+  grep -q 'menu_toggle_gamepad_combo = "0"' /tmp/ra.cfg || exit 1; mcopy -o -i $D/$n.img@@$OFF /tmp/ra.cfg ::/config/retroarch.cfg ;; esac; done
 game() { echo "key:ret mark: key:ret change:90 lit:60 still:20 shot:$1 hold:esc menu:40 wait:1"; }
 A="menu:200 still:15 shot:0_menu"; for g in 1_nes 2_snes 3_megadrive 4_gbc; do A+=" $(game $g) key:esc key:down"; done
 B="menu:200 key:down*4"; for g in 5_gba 6_psx; do B+=" $(game $g) key:esc key:down"; done
 B+=" key:ret mark: key:ret change:90 menu:90 still:15 shot:7_arcade_error key:ret key:esc key:down"
-B+=" $(game 8_2048) key:down mark: key:ret change:90 lit:60 still:8 shot:9_mrboom hold:esc menu:40 key:esc key:up*2 wait:1 key:down*2 key:down*3 key:ret off:40"
+B+=" $(game 8_2048) key:down mark: key:ret change:90 lit:60 still:8 shot:9_mrboom hold:esc menu:40 key:esc key:up*2 wait:1 key:down*2 key:down*4 key:ret off:40"
 SAFE="bootmenu:40 wait:0.5 key:down shot:s_bootmenu key:ret menu:200 still:15 shot:s_menu $(game s_2048) key:esc key:up key:ret off:40"
 MUTE="menu:200 key:down $(game m_snes) key:esc key:down $(game m_megadrive)"
+PAD="b:z y:a select:shift_r start:ret up:up down:down left:left right:right a:x x:s l:q r:w"
+KEYS="menu:200 key:ret mark: key:ret change:90 lit:60 still:20 shot:idle"; for p in $PAD; do KEYS+=" press:${p#*:}"; done
+# Controls screen: A to the 1 key (L2 had it), B to K, X to H. K and H were emulator shortcuts for pause and reset.
+KEYS+=" hold:esc menu:60 key:esc key:down*2 key:ret still:5 shot:controls key:down*4 key:ret still:5 shot:waiting key:1 still:5"
+KEYS+=" key:down key:ret wait:1 key:k still:5 key:down key:ret wait:1 key:h still:5 shot:changed key:esc key:up*2 key:ret mark: key:ret change:90 lit:60 still:20"
+KEYS+=" press:1 press:k press:h dead:z dead:s hold:esc menu:60 key:esc key:up key:ret off:60"
+# The pad program turns keypad keys into controller buttons. It is added to the boot files, not to the image.
+GAMEPAD="b:kp_1 y:kp_3 select:kp_7 start:kp_8 up:kp_9 down:kp_0 left:kp_add right:kp_subtract a:kp_2 x:kp_4 l:kp_5 r:kp_6"
+PADSTEPS="menu:200 still:15 key:kp_1 mark: key:kp_1 change:90 lit:60 still:30"; for p in $GAMEPAD; do PADSTEPS+=" press:${p#*:}"; done
+PADSTEPS+=" hold:kp_7-kp_8 menu:60 key:kp_2 key:up key:ret off:60"
+for n in $VMS; do [ $n = pad ] || [ $n = ds4 ] || continue
+  w=$(mktemp -d); rustc --edition 2021 -O --target i586-unknown-linux-musl -C linker=rust-lld -C link-self-contained=yes -o $w/fakepad /p/tests/fakepad.rs || exit 1
+  sed 's#exec switch_root#cp /fakepad /new/usr/bin/; echo "::once:/bin/sh -c '"'modprobe uinput; exec /usr/bin/fakepad @MODEL@'"'" >> /new/etc/inittab; exec switch_root#' /p/initramfs/init > $w/init
+  sed -i "s#@MODEL@#$n#" $w/init; sed -i 's#cp /fakepad /new/usr/bin/;#/bin/busybox cp /fakepad /new/usr/bin/;#' $w/init; chmod 755 $w/init
+  (cd $w && printf 'init\nfakepad\n' | cpio -o -H newc --quiet | gzip) | cat /p/out/boot-files/initrd.gz - > /tmp/$n-initrd.gz
+done
 for n in $VMS; do case $n in
+  pad|ds4) INITRD=/tmp/$n-initrd.gz vm $D/$n.img $O/$n $PADSTEPS > $O/$n/log & ;;
+  keys) vm $D/keys.img $O/keys $KEYS > $O/keys/log & ;;
   a) vm $D/a.img $O/a $A > $O/a/log & ;;  b) vm $D/b.img $O/b $B > $O/b/log & ;;
   safe) vm $D/safe.img $O/safe $SAFE > $O/safe/log & ;;  mute) NOSOUND=1 vm $D/mute.img $O/mute $MUTE > $O/mute/log & ;;
 esac; done
@@ -41,6 +67,7 @@ wait
 for n in $VMS; do
   echo "== $n"; cat $O/$n/log
   mcopy -n -o -i $D/$n.img@@$OFF ::/logs/game.log ::/logs/boot.log $O/$n/
+  [ $n = keys ] && mcopy -n -o -i $D/$n.img@@$OFF ::/config/keys.cfg $O/$n/
   dd if=$D/$n.img bs=1M skip=$((OFF / 1048576)) of=$D/p2 conv=sparse status=none; fsck.vfat -n $D/p2 | tail -2; rm $D/p2
 done
 echo "== checks"; bad=0; has() { [[ " $VMS " = *" $1 "* ]]; }
@@ -54,6 +81,20 @@ if has b; then colour gba $O/b/5_gba.png FF00FF; colour psx $O/b/6_psx.png 00CBC
 if has safe; then colour safe-game $O/safe/s_2048.png FAF8EF; check safe-mode-used "$(grep -c nomodeset $O/safe/boot.log | sed 's/[1-9].*/yes/')" yes
   check safe-poweroff "$(grep -c 'powered off cleanly' $O/safe/log)" 1; fi
 if has mute; then colour no-sound-snes $O/mute/m_snes.png FF0000; colour no-sound-megadrive $O/mute/m_megadrive.png 0000EF; check no-sound-card "$(grep -c "cannot find card '0'" $O/mute/game.log)" 1; fi
+c=(FF0000 00FF00 0000FF FFFF00 FF00FF 00FFFF FF7B00 7B00FF 007B00 7B0000 00007B FF7BFF); i=0
+if has keys; then
+  for p in $PAD; do colour "button-${p%:*}" $O/keys/press_${p#*:}.png ${c[i]}; i=$((i + 1)); done
+  colour changed-a $O/keys/press_1.png 007B00; colour changed-b $O/keys/press_k.png FF0000; colour changed-x $O/keys/press_h.png 7B0000
+  check keys-saved "$(grep -cE '^input_player1_(a = "num1"|b = "k"|x = "h"|l2 = "x")' $O/keys/keys.cfg)" 4
+  check keys-poweroff "$(grep -c 'powered off cleanly' $O/keys/log)" 1; fi
+if has pad; then i=0
+  for p in $GAMEPAD; do colour "sn30-${p%:*}" $O/pad/press_${p#*:}.png ${c[i]}; i=$((i + 1)); done
+  check sn30-profile "$(grep -c '8BitDo SN30 Pro.* configured' $O/pad/game.log | sed 's/[1-9].*/yes/')" yes
+  check sn30-quit "$(grep -c 'powered off cleanly' $O/pad/log)" 1; fi
+if has ds4; then i=0
+  for p in $GAMEPAD; do colour "ps4-${p%:*}" $O/ds4/press_${p#*:}.png ${c[i]}; i=$((i + 1)); done
+  check ps4-profile "$(grep -c 'PlayStation 4 Controller.* configured' $O/ds4/game.log | sed 's/[1-9].*/yes/')" yes
+  check ps4-quit "$(grep -c 'powered off cleanly' $O/ds4/log)" 1; fi
 if [ -n "$DRV" ]; then for m in $DRIVERS; do check "driver-loads-$m" "$(grep -c "LOADED $m\." $O/drivers/serial.log)" 1; done; fi
 for n in $VMS; do check "$n-no-warnings" "$(grep -cE 'NOT SEEN|NO CHANGE|NOTHING DRAWN|DID NOT' $O/$n/log)" 0; done
 rm -f $D/*.img

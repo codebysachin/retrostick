@@ -55,7 +55,16 @@ pub fn console_graphics(on: bool) {
 
 const EV_SIZE: usize = std::mem::size_of::<libc::timeval>() + 8;
 
-pub struct Input { devs: HashMap<PathBuf, (File, HashMap<u16, (i32, i32)>)>, held: Option<(Key, Instant)>, axis: HashMap<(PathBuf, u16), i32>, scanned: Option<Instant> }
+/// An open input device, the range of its axes, and whether it is a PS4 controller.
+type Device = (File, HashMap<u16, (i32, i32)>, bool);
+
+/// This kernel has no PS4 driver, so the generic one numbers the buttons in Sony's own order:
+/// Square, Cross, Circle, Triangle, L1, R1, L2, R2, Share, Options. Gives the usual codes instead.
+pub fn ps4_code(code: u16) -> u16 {
+    match code { 0x130 => 0x133, 0x131 => 0x130, 0x132 => 0x131, 0x133 => 0x134, 0x134 => 0x136, 0x135 => 0x137, 0x139 => 0x13b, 0x136..=0x13d => 0x13c, c => c }
+}
+
+pub struct Input { devs: HashMap<PathBuf, Device>, held: Option<(Key, Instant)>, axis: HashMap<(PathBuf, u16), i32>, scanned: Option<Instant> }
 
 pub fn map_key(code: u16) -> Option<Key> {
     Some(match code {
@@ -94,18 +103,20 @@ impl Input {
                     ranges.insert(a, (info[1], info[2]));
                 }
             }
-            self.devs.insert(p, (f, ranges));
+            let mut id = [0u16; 4]; // bus, vendor, product, version
+            unsafe { libc::ioctl(f.as_raw_fd(), 0x8008_4502u32 as _, id.as_mut_ptr()); } // EVIOCGID
+            self.devs.insert(p, (f, ranges, id[1] == 0x054c && matches!(id[2], 0x05c4 | 0x09cc)));
         }
     }
-    /// Waits for the next key press; held directions repeat.
-    pub fn next(&mut self) -> Key {
+    /// Waits for one keyboard key, whatever it is. Esc or a controller button gives None.
+    pub fn capture(&mut self) -> Option<u16> {
+        self.held = None;
         loop {
             self.rescan();
-            let mut fds: Vec<_> = self.devs.values().map(|(f, _)| libc::pollfd { fd: f.as_raw_fd(), events: libc::POLLIN, revents: 0 }).collect();
-            let wait = self.held.map_or(1000, |(_, t)| t.saturating_duration_since(Instant::now()).as_millis().min(1000) as i32);
-            unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, wait); }
-            let (mut got, mut gone) = (None, Vec::new());
-            for (p, (f, ranges)) in self.devs.iter_mut() {
+            let mut fds: Vec<_> = self.devs.values().map(|(f, ..)| libc::pollfd { fd: f.as_raw_fd(), events: libc::POLLIN, revents: 0 }).collect();
+            unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, 1000); }
+            let mut gone = Vec::new();
+            for (p, (f, ..)) in self.devs.iter_mut() {
                 let mut buf = [0u8; EV_SIZE];
                 loop {
                     match f.read(&mut buf) {
@@ -115,6 +126,32 @@ impl Input {
                     }
                     let b = &buf[EV_SIZE - 8..];
                     let (ty, code) = (u16::from_le_bytes([b[0], b[1]]), u16::from_le_bytes([b[2], b[3]]));
+                    if ty != 1 || i32::from_le_bytes([b[4], b[5], b[6], b[7]]) != 1 { continue; } // presses only
+                    match code { 1 | 0x120..=0x13f | 0x220..=0x223 => return None, 0..=0xff => return Some(code), _ => {} }
+                }
+            }
+            for p in gone { self.devs.remove(&p); }
+        }
+    }
+    /// Waits for the next key press; held directions repeat.
+    pub fn next(&mut self) -> Key {
+        loop {
+            self.rescan();
+            let mut fds: Vec<_> = self.devs.values().map(|(f, ..)| libc::pollfd { fd: f.as_raw_fd(), events: libc::POLLIN, revents: 0 }).collect();
+            let wait = self.held.map_or(1000, |(_, t)| t.saturating_duration_since(Instant::now()).as_millis().min(1000) as i32);
+            unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, wait); }
+            let (mut got, mut gone) = (None, Vec::new());
+            for (p, (f, ranges, ps4)) in self.devs.iter_mut() {
+                let mut buf = [0u8; EV_SIZE];
+                loop {
+                    match f.read(&mut buf) {
+                        Ok(n) if n == EV_SIZE => {}
+                        Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
+                        _ => { gone.push(p.clone()); break }
+                    }
+                    let b = &buf[EV_SIZE - 8..];
+                    let (ty, code) = (u16::from_le_bytes([b[0], b[1]]), u16::from_le_bytes([b[2], b[3]]));
+                    let code = if *ps4 && ty == 1 { ps4_code(code) } else { code };
                     let val = i32::from_le_bytes([b[4], b[5], b[6], b[7]]);
                     let key = match ty {
                         1 if val == 1 => map_key(code),
@@ -156,6 +193,12 @@ impl Input {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn ps4_buttons() {
+        let key = |c| map_key(ps4_code(c));
+        assert_eq!([0x130, 0x131, 0x132, 0x139].map(key), [None, Some(Key::Ok), Some(Key::Back), Some(Key::Ok)]);
+        assert_eq!([0x134, 0x135].map(key), [Some(Key::PageUp), Some(Key::PageDown)]);
+    }
     #[test]
     fn axes() {
         assert_eq!(axis_dir(0, 0, 255), -1);

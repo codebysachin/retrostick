@@ -1,8 +1,9 @@
 #!/bin/sh
 # run-game CORE [ROM]
 core=$1; shift
+# The Controls screen of the menu writes keys.cfg; it wins over the saved settings.
 export HOME=/root XDG_RUNTIME_DIR=/run
-retroarch -v -f -c /roms/config/retroarch.cfg -L "$core" "$@" >/roms/logs/game.log 2>&1 </dev/null
+retroarch -v -f -c /roms/config/retroarch.cfg --appendconfig=/roms/config/keys.cfg -L "$core" "$@" >/roms/logs/game.log 2>&1 </dev/null
 rc=$?
 sync
 exit $rc
