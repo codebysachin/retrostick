@@ -84,6 +84,16 @@ network support in this system, so the exposure is small; remove it if you prefe
 Needs only Docker: `./make.sh` (or one step: `cores`, `launcher`, `rootfs`, `image`).
 `./make.sh test` boots the image in virtual 32-bit PCs and checks the menu, games, safe graphics and shutdown.
 
+### Releases
+
+GitHub Actions builds the image, runs the same tests and publishes a release when a version tag is pushed:
+
+```bash
+git tag v0.1.4 && git push origin v0.1.4
+```
+
+Nothing is published if a check fails. **Run workflow** on the Actions page builds and tests without publishing.
+
 | Folder | Contents |
 |---|---|
 | `launcher/` | The menu, in Rust; draws straight to the screen with no desktop |

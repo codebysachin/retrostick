@@ -3,7 +3,9 @@
 # ./make.sh test [a b safe mute keys pad ds4 drivers] boots the image in virtual PCs and checks it; pictures land in out/shots.
 set -euo pipefail
 cd "$(dirname "$0")"; mkdir -p out/cores dist
-tool() { docker run --rm --cpus "${CPUS:-7}" "$@"; }
+# Up to 7 processor cores, or as many as Docker has.
+CPUS=${CPUS:-$(docker info --format '{{.NCPU}}' | awk '{print ($1 < 7) ? $1 : 7}')}
+tool() { docker run --rm --cpus "$CPUS" "$@"; }
 toolbox() { docker build -q -t retrostick-build build >/dev/null; }
 cores() { tool -v retrostick-src:/src -v "$PWD/out/cores:/out" -v "$PWD/build:/build:ro" retrostick-build /build/cores.sh; }
 launcher() { tool -v "$PWD/launcher:/src-ro:ro" -v "$PWD/out:/out" -v retrostick-cargo:/work -v "$PWD/build:/build:ro" retrostick-build /build/launcher.sh; }

@@ -1,0 +1,105 @@
+# Builds the image and boots it in virtual PCs. Pushing a version tag such as v0.1.4 also publishes
+# a release, but only if every check passes. "Run workflow" on the Actions page builds and tests only.
+name: Build and release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The cores have fixed versions, so they change only together with these two files.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/cores
+          key: cores-${{ hashFiles('build/cores.sh', 'build/Dockerfile') }}
+      - name: Build the toolbox
+        run: docker build -q -t retrostick-build build
+      - name: Build the emulator cores and the menu
+        run: |
+          ./make.sh cores & cores=$!
+          ./make.sh launcher & launcher=$!
+          wait $cores; wait $launcher
+      - name: Build the image
+        run: ./make.sh rootfs && ./make.sh image
+      - name: Compress the image
+        run: |
+          sudo chown -R "$USER" dist out
+          gzip -9 -n dist/retrostick.img
+          cd dist && sha256sum retrostick.img.gz | tee retrostick.img.gz.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: |
+            dist/retrostick.img.gz
+            dist/retrostick.img.gz.sha256
+            out/boot-files/vmlinuz
+            out/boot-files/initrd.gz
+          compression-level: 0
+          retention-days: 5
+          if-no-files-found: error
+
+  test:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        vms: ['a b', 'safe mute drivers', 'keys', 'pad', 'ds4']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+      - name: Boot the image in virtual PCs
+        env:
+          VMS: ${{ matrix.vms }}
+        run: |
+          (cd dist && sha256sum -c retrostick.img.gz.sha256 && gunzip -k retrostick.img.gz)
+          ./make.sh test $VMS
+      - name: Keep the pictures and logs of a failed test
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shots ${{ matrix.vms }}
+          path: out/shots
+          retention-days: 5
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+      - name: Publish the tested image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          (cd dist && sha256sum -c retrostick.img.gz.sha256)
+          gh release create "$TAG" dist/retrostick.img.gz dist/retrostick.img.gz.sha256 --verify-tag \
+            --title "RetroStick ${TAG#v}" --notes-file .github/release-notes.md --generate-notes
