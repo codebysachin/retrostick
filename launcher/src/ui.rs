@@ -55,12 +55,16 @@ impl Text {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Key { Up, Down, PageUp, PageDown, Ok, Back }
 
+/// A press while typing: a menu key, a character, or the end of the text.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Press { Key(Key), Char(char), Erase, Done }
+
 #[derive(Debug, PartialEq)]
-pub enum Action { None, Play(Game), SetKey(usize), SaveKeys, Rescan, Reboot, PowerOff }
+pub enum Action { None, Play(Game), SetKey(usize), SaveKeys, GetGames, Wifi, Rescan, Reboot, PowerOff }
 
 pub struct Section { pub name: String, pub color: u32, pub games: Vec<Game> }
 
-const MENU: [&str; 4] = ["Controls", "Rescan games", "Restart", "Shut down"];
+const MENU: [&str; 6] = ["Get games", "Wi-Fi", "Controls", "Rescan games", "Restart", "Shut down"];
 
 pub struct Ui {
     pub sections: Vec<Section>,
@@ -84,12 +88,8 @@ impl Ui {
     }
     pub fn key(&mut self, k: Key) -> Action {
         if self.message.take().is_some() { return Action::None; }
-        let n = self.len().max(1);
         match k {
-            Key::Up => self.sel = (self.sel + n - 1) % n,
-            Key::Down => self.sel = (self.sel + 1) % n,
-            Key::PageUp => self.sel = self.sel.saturating_sub(10),
-            Key::PageDown => self.sel = (self.sel + 10).min(n - 1),
+            Key::Up | Key::Down | Key::PageUp | Key::PageDown => self.sel = step(self.sel, self.len(), k),
             Key::Back => if self.open.take().is_some() || std::mem::take(&mut self.controls) { self.sel = self.home_sel },
             Key::Ok if self.controls => {
                 if self.sel < BUTTONS.len() { return Action::SetKey(self.sel); }
@@ -104,9 +104,11 @@ impl Ui {
                     self.sel = 0;
                 }
                 None => match self.sel - self.sections.len() {
-                    0 => { self.home_sel = self.sel; self.controls = true; self.sel = 0; }
-                    1 => return Action::Rescan,
-                    2 => return Action::Reboot,
+                    0 => return Action::GetGames,
+                    1 => return Action::Wifi,
+                    2 => { self.home_sel = self.sel; self.controls = true; self.sel = 0; }
+                    3 => return Action::Rescan,
+                    4 => return Action::Reboot,
                     _ => return Action::PowerOff,
                 },
             },
@@ -114,69 +116,88 @@ impl Ui {
         Action::None
     }
     pub fn draw(&self, cv: &mut Canvas, t: &mut Text) {
-        const BG: u32 = 0x14161F; const DIM: u32 = 0x8990A3; const FG: u32 = 0xF2F4F8; const ROW: u32 = 0x262A39;
-        let (w, h) = (cv.w as i32, cv.h as i32);
-        let u = (h as f32 / 24.0).max(16.0); // one text row
-        let m = (w / 20).max(12);
-        cv.rect(0, 0, w, h, BG);
         let (head, accent) = match self.open {
             Some(i) => (self.sections[i].name.as_str(), self.sections[i].color),
-            None if self.controls => ("Controls (keyboard)", 0xF2B632),
-            None => ("RetroStick", 0xF2B632),
+            None if self.controls => ("Controls (keyboard)", GOLD),
+            None => ("RetroStick", GOLD),
         };
-        t.draw(cv, head, m, (u * 2.1) as i32, u * 1.3, FG, w - 2 * m);
-        cv.rect(m, (u * 2.7) as i32, (u * 2.5) as i32, (u * 0.14).max(2.0) as i32, accent);
-
-        let row = (u * 1.45) as i32;
-        let top = (u * 3.4) as i32;
-        let visible = (((h - top) as f32 - u * 1.9) / row as f32).max(1.0) as usize;
-        let n = self.len();
-        let first = self.sel.saturating_sub(visible / 2).min(n.saturating_sub(visible));
-        for (line, i) in (first..n.min(first + visible)).enumerate() {
-            let y = top + line as i32 * row;
-            let (label, right, color) = match self.open {
-                Some(s) => (self.sections[s].games[i].title.clone(), String::new(), accent),
-                None if self.controls && i < BUTTONS.len() => (BUTTONS[i].0.to_string(), self.keys.label(i).to_string(), accent),
-                None if self.controls => ("Restore standard keys".to_string(), String::new(), DIM),
-                None if i < self.sections.len() => {
-                    let s = &self.sections[i];
-                    (s.name.clone(), s.games.len().to_string(), s.color)
-                }
-                None => (MENU[i - self.sections.len()].to_string(), String::new(), DIM),
-            };
-            let on = i == self.sel;
-            if on {
-                cv.rect(m - 8, y, w - 2 * m + 16, row - 2, ROW);
-                cv.rect(m - 8, y, 5, row - 2, color);
-            }
-            let base = y + (row as f32 * 0.68) as i32;
-            let rw = t.width(&right, u * 0.8);
-            t.draw(cv, &label, m + 8, base, u * 0.85, if on { FG } else { 0xC3C8D4 }, w - 2 * m - 24 - rw);
-            t.draw(cv, &right, w - m - 8 - rw, base, u * 0.8, DIM, rw + 4);
-        }
-        if n > visible {
-            let track = visible as i32 * row;
-            let bar = (track * visible as i32 / n as i32).max(12);
-            let y = top + (track - bar) * first as i32 / (n - visible).max(1) as i32;
-            cv.rect(w - m / 2, y, 4, bar, 0x4A5066);
-        }
-        if self.open.is_none() && !self.controls && self.sections.iter().all(|s| s.name == "Built-in games") {
-            t.draw(cv, "No games yet: copy ROMs to the ROMS drive, one folder per console.", m + 8, h - (u * 2.2) as i32, u * 0.7, 0xF2B632, w - 2 * m);
-        }
+        let row = |i: usize| match self.open {
+            Some(s) => Row::new(&self.sections[s].games[i].title, "", accent),
+            None if self.controls && i < BUTTONS.len() => Row::new(BUTTONS[i].0, self.keys.label(i), accent),
+            None if self.controls => Row::new("Restore standard keys", "", DIM),
+            None if i < self.sections.len() => { let s = &self.sections[i]; Row::new(&s.name, &s.games.len().to_string(), s.color) }
+            None => Row::new(MENU[i - self.sections.len()], "", DIM),
+        };
+        let empty = self.open.is_none() && !self.controls && self.sections.iter().all(|s| s.name == "Built-in games");
+        let note = if empty { "No games yet: choose Get games, or copy ROMs to the ROMS drive, one folder per console." } else { "" };
         let help = if self.controls { "Enter: change the key    Esc: back    In a game: Esc quits, F1 opens emulator settings" }
             else { "A / Enter: select    B / Esc: back    In a game: Select+Start or Esc quits" };
-        t.draw(cv, help, m + 8, h - (u * 0.7) as i32, u * 0.62, DIM, w - 2 * m);
-        if let Some(b) = self.waiting {
-            cv.rect(m, h / 2 - (u * 2.0) as i32, w - 2 * m, (u * 4.0) as i32, 0x2B4A6F);
-            t.draw(cv, &format!("Press the new key for {}", BUTTONS[b].0), m + 16, h / 2 + (u * 0.1) as i32, u * 0.8, FG, w - 2 * m - 32);
-            t.draw(cv, "Esc: cancel", m + 16, h / 2 + (u * 1.3) as i32, u * 0.65, 0xC5D3E3, w - 2 * m - 32);
-        }
-        if let Some(msg) = &self.message {
-            cv.rect(m, h / 2 - (u * 2.0) as i32, w - 2 * m, (u * 4.0) as i32, 0x5A2430);
-            t.draw(cv, msg, m + 16, h / 2 + (u * 0.1) as i32, u * 0.8, FG, w - 2 * m - 32);
-            t.draw(cv, "Press any button", m + 16, h / 2 + (u * 1.3) as i32, u * 0.65, 0xD9B8BE, w - 2 * m - 32);
-        }
+        draw_list(cv, t, head, accent, self.len(), &row, self.sel, note, help);
+        if let Some(b) = self.waiting { draw_box(cv, t, BLUE, &format!("Press the new key for {}", BUTTONS[b].0), "Esc: cancel"); }
+        if let Some(msg) = &self.message { draw_box(cv, t, RED, msg, "Press any button"); }
     }
+}
+
+pub const GOLD: u32 = 0xF2B632; pub const DIM: u32 = 0x8990A3; pub const BLUE: u32 = 0x2B4A6F; pub const RED: u32 = 0x5A2430;
+pub const BG: u32 = 0x14161F; pub const FG: u32 = 0xF2F4F8; pub const SOFT: u32 = 0xC3C8D4; pub const ROW: u32 = 0x262A39;
+
+pub struct Row { label: String, right: String, color: u32 }
+impl Row { pub fn new(label: &str, right: &str, color: u32) -> Row { Row { label: label.into(), right: right.into(), color } } }
+
+/// One text row in pixels, and the side margin.
+pub fn metrics(cv: &Canvas) -> (f32, i32) { ((cv.h as f32 / 24.0).max(16.0), (cv.w as i32 / 20).max(12)) }
+
+pub fn draw_head(cv: &mut Canvas, t: &mut Text, head: &str, accent: u32, help: &str) {
+    let ((u, m), w, h) = (metrics(cv), cv.w as i32, cv.h as i32);
+    cv.rect(0, 0, w, h, BG);
+    t.draw(cv, head, m, (u * 2.1) as i32, u * 1.3, FG, w - 2 * m);
+    cv.rect(m, (u * 2.7) as i32, (u * 2.5) as i32, (u * 0.14).max(2.0) as i32, accent);
+    t.draw(cv, help, m + 8, h - (u * 0.7) as i32, u * 0.62, DIM, w - 2 * m);
+}
+
+/// A screen with a title and a list of `n` rows that scrolls to keep the selected one in view.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_list(cv: &mut Canvas, t: &mut Text, head: &str, accent: u32, n: usize, rows: &dyn Fn(usize) -> Row, sel: usize, note: &str, help: &str) {
+    let ((u, m), w, h) = (metrics(cv), cv.w as i32, cv.h as i32);
+    draw_head(cv, t, head, accent, help);
+    let row = (u * 1.45) as i32;
+    let top = (u * 3.4) as i32;
+    let visible = (((h - top) as f32 - u * if note.is_empty() { 1.9 } else { 3.2 }) / row as f32).max(1.0) as usize;
+    let first = sel.saturating_sub(visible / 2).min(n.saturating_sub(visible));
+    for (line, i) in (first..n.min(first + visible)).enumerate() {
+        let y = top + line as i32 * row;
+        let Row { label, right, color } = rows(i);
+        let on = i == sel;
+        if on {
+            cv.rect(m - 8, y, w - 2 * m + 16, row - 2, ROW);
+            cv.rect(m - 8, y, 5, row - 2, color);
+        }
+        let base = y + (row as f32 * 0.68) as i32;
+        let rw = t.width(&right, u * 0.8);
+        t.draw(cv, &label, m + 8, base, u * 0.85, if on { FG } else { SOFT }, w - 2 * m - 24 - rw);
+        t.draw(cv, &right, w - m - 8 - rw, base, u * 0.8, DIM, rw + 4);
+    }
+    if n > visible {
+        let track = visible as i32 * row;
+        let bar = (track * visible as i32 / n as i32).max(12);
+        let y = top + (track - bar) * first as i32 / (n - visible).max(1) as i32;
+        cv.rect(w - m / 2, y, 4, bar, 0x4A5066);
+    }
+    t.draw(cv, note, m + 8, h - (u * 2.2) as i32, u * 0.7, GOLD, w - 2 * m);
+}
+
+/// A box in the middle of the screen, over whatever is there.
+pub fn draw_box(cv: &mut Canvas, t: &mut Text, color: u32, msg: &str, small: &str) {
+    let ((u, m), w, h) = (metrics(cv), cv.w as i32, cv.h as i32);
+    cv.rect(m, h / 2 - (u * 2.0) as i32, w - 2 * m, (u * 4.0) as i32, color);
+    t.draw(cv, msg, m + 16, h / 2 + (u * 0.1) as i32, u * 0.8, FG, w - 2 * m - 32);
+    t.draw(cv, small, m + 16, h / 2 + (u * 1.3) as i32, u * 0.65, 0xD0D4DE, w - 2 * m - 32);
+}
+
+/// Moves the selection in a list of `n`.
+pub fn step(sel: usize, n: usize, k: Key) -> usize {
+    let n = n.max(1);
+    match k { Key::Up => (sel + n - 1) % n, Key::Down => (sel + 1) % n, Key::PageUp => sel.saturating_sub(10), Key::PageDown => (sel + 10).min(n - 1), _ => sel }
 }
 
 /// Only consoles that have games are listed.
@@ -217,13 +238,16 @@ mod tests {
     #[test]
     fn no_sections_still_works() {
         let mut u = Ui::new(vec![], Keys::default());
+        assert_eq!(u.key(Key::Ok), Action::GetGames);
         u.key(Key::Down);
+        assert_eq!(u.key(Key::Ok), Action::Wifi);
+        u.key(Key::Down); u.key(Key::Down);
         assert_eq!(u.key(Key::Ok), Action::Rescan);
     }
     #[test]
     fn controls_screen() {
         let mut u = ui(1);
-        u.key(Key::Down); // Controls comes after the one section
+        for _ in 0..3 { u.key(Key::Down); } // Controls comes after the one section, Get games and Wi-Fi
         assert_eq!(u.key(Key::Ok), Action::None);
         u.key(Key::Down);
         assert_eq!(u.key(Key::Ok), Action::SetKey(1));
@@ -232,7 +256,7 @@ mod tests {
         assert_eq!(u.key(Key::Ok), Action::SaveKeys);
         assert_eq!(u.keys, Keys::default());
         u.key(Key::Back);
-        assert_eq!((u.controls, u.sel), (false, 1));
+        assert_eq!((u.controls, u.sel), (false, 3));
     }
     #[test]
     fn draws_at_odd_sizes() {
@@ -246,7 +270,7 @@ mod tests {
             u.message = Some("a very long message ".repeat(20));
             u.draw(&mut cv, &mut t);
             u.key(Key::Ok); // closes the message
-            u.key(Key::Back); u.key(Key::Down); u.key(Key::Ok);
+            u.key(Key::Back); for _ in 0..3 { u.key(Key::Down); } u.key(Key::Ok);
             assert!(u.controls);
             u.waiting = Some(4);
             u.draw(&mut cv, &mut t);

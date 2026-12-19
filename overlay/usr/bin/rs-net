@@ -1,0 +1,61 @@
+#!/bin/sh
+# Network connection. Nothing here listens for connections from outside.
+#   rs-net start       at boot: network cable, and the saved Wi-Fi network if there is one
+#   rs-net status      prints "wifi NAME" and "ip ADDRESS" for what is connected
+#   rs-net scan        prints wpa_cli's list of networks
+#   rs-net join FILE   connects with this wpa_supplicant file, and keeps it if that works
+#   rs-net forget      disconnects and deletes the saved network
+#   rs-net clock       sets the clock: old PCs forget the date, and secure web sites need it
+# Exit codes: 2 wrong password, 3 no address from the router, 4 cannot reach the network,
+#             5 no Wi-Fi card, 6 Wi-Fi is switched off on the PC
+CONF=/roms/config/wifi.conf; CTL=/run/wpa; LOG=/run/wpa.log
+wifi() { for d in /sys/class/net/*; do [ -e "$d/phy80211" ] && { echo "${d##*/}"; return 0; }; done; return 1; }
+wired() { for d in /sys/class/net/*; do [ -e "$d/device" ] && [ ! -e "$d/phy80211" ] && echo "${d##*/}"; done; }
+address() { ip -4 -o addr show dev "$1" scope global 2>/dev/null | awk '{sub("/.*", "", $4); print $4; exit}'; }
+cli() { wpa_cli -p $CTL -i "$W" "$@" 2>/dev/null; }
+dhcp() { udhcpc -i "$1" -b -S -t 6 -T 2 -A 8 -p "/run/dhcp-$1.pid" 9>&- >/dev/null 2>&1; }
+stop() { # ends only the programs started for the Wi-Fi card
+  for p in /run/wpa.pid "/run/dhcp-$W.pid"; do [ -f "$p" ] && kill "$(cat "$p")" 2>/dev/null; rm -f "$p"; done
+  i=0; while [ -e "$CTL/$W" ] && [ $i -lt 20 ]; do sleep 0.1; i=$((i + 1)); done; rm -f "$CTL/$W"
+  ip addr flush dev "$W" 2>/dev/null
+}
+supplicant() { stop; ip link set "$W" up 2>/dev/null; wpa_supplicant -i "$W" -c "$1" </dev/null >$LOG 2>&1 9>&- & echo $! > /run/wpa.pid; }
+card() {
+  W=$(wifi) || exit 5
+  rfkill unblock wlan 2>/dev/null
+  for r in /sys/class/rfkill/*; do [ "$(cat "$r/type" 2>/dev/null)" = wlan ] && [ "$(cat "$r/hard")" = 1 ] && exit 6; done
+}
+case $1 in start|scan|join|forget) exec 9>/run/net.lock; flock 9 ;; esac   # one at a time
+case $1 in
+  start)
+    modprobe af_packet 2>/dev/null
+    for n in $(wired); do ip link set "$n" up; dhcp "$n" & done
+    if [ -f $CONF ]; then card; supplicant $CONF; dhcp "$W" & fi
+    exec 9>&-; wait ;;
+  status)
+    if W=$(wifi); then s=$(cli status | sed -n 's/^ssid=//p'); a=$(address "$W"); [ -n "$s" ] && [ -n "$a" ] && { echo "wifi $s"; echo "ip $a"; }; fi
+    for n in $(wired); do a=$(address "$n"); [ -n "$a" ] && echo "ip $a"; done; true ;;
+  scan)
+    card
+    if [ "$(cli ping)" != PONG ]; then
+      printf 'ctrl_interface=%s\n' $CTL > /run/wifi-none.conf; supplicant /run/wifi-none.conf; fi
+    i=0; until cli scan | grep -q OK; do sleep 0.5; i=$((i + 1)); [ $i -ge 12 ] && exit 1; done
+    # Trying every channel takes up to 15 seconds. While connected, the card does not report that it is scanning.
+    i=0; while [ $i -lt 60 ]; do sleep 0.5; i=$((i + 1)); [ $i -ge 8 ] && ! cli status | grep -q '^wpa_state=SCANNING' && break; done
+    cli scan_results | tail -n +2 ;;
+  join)
+    card; supplicant "$2"; r=4; i=0
+    while [ $i -lt 60 ]; do
+      sleep 0.5; i=$((i + 1))
+      kill -0 "$(cat /run/wpa.pid)" 2>/dev/null || { r=1; break; }
+      [ "$(cli status | sed -n 's/^wpa_state=//p')" = COMPLETED ] && { r=3; break; }
+      grep -qE 'reason=WRONG_KEY|pre-shared key may be incorrect' $LOG && { r=2; break; }
+    done
+    [ $r = 3 ] && { dhcp "$W"; [ -n "$(address "$W")" ] && r=0; }
+    if [ $r = 0 ]; then cp "$2" $CONF.new && mv $CONF.new $CONF; sync
+    elif [ -f $CONF ]; then supplicant $CONF; dhcp "$W" & # go back to the network that worked
+    else stop; fi
+    rm -f "$2"; exit $r ;;
+  forget) rm -f $CONF; sync; W=$(wifi) && stop; true ;;
+  clock) [ -f /run/clock-set ] || { touch /run/clock-set; timeout 5 ntpd -n -q -p pool.ntp.org >/dev/null 2>&1; }; true ;; # once per start
+esac

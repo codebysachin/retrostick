@@ -68,11 +68,29 @@ automatically and can be changed in the emulator settings. Use a USB cable: ther
 The 8BitDo SN30 Pro (X-input mode) and PS4 controllers have their own button profiles,
 tested with simulated controllers.
 
+## Wi-Fi and Get games
+
+Choose **Wi-Fi** in the menu, pick your network and type its password, with the keyboard or with a controller on
+the letters shown. RetroStick connects to it by itself from then on. A network cable works without any setup.
+
+- WPA2 networks and open ones work. WPA3-only, WEP and company networks with a user name do not.
+- Built-in cards: common Intel (3945ABG to 6000 series), Atheros, Ralink and Realtek cards and a few Broadcom ones.
+  Most Broadcom cards need firmware that may not be given away. Many USB adapters work too.
+- If the PC has a Wi-Fi switch or key, it must be on.
+- The drive stores a key made from the password in `config/wifi.conf`, not the password itself. That key is still
+  enough to join your Wi-Fi, so choose **Disconnect and forget this network** before you give the drive away.
+
+**Get games** downloads straight to the drive, so no second computer is needed:
+
+- Pick one of the ten free games in the list. They come from their makers' own pages.
+- Or choose **Enter a web address** and type a direct link to a game file, such as `example.org/game.nes`.
+  The address must end in the file name. Download only games you have the right to use.
+
 ## What runs
 
 NES, SNES, Mega Drive, Mega-CD, Master System, Game Gear, Game Boy, GBC, GBA, PlayStation,
 arcade (MAME 2003-Plus sets), Atari 2600/7800/Lynx, Neo Geo Pocket, WonderSwan. Two free games are built in.
-Mega-CD and Lynx need BIOS files that you supply. There is no Wi-Fi, Bluetooth or online play.
+Mega-CD and Lynx need BIOS files that you supply. There is no Bluetooth or online play.
 
 Minimum: a CPU with SSE2 (Pentium 4, Pentium M, Atom or newer) and 512 MB of RAM.
 
@@ -82,13 +100,13 @@ Minimum: a CPU with SSE2 (Pentium 4, Pentium M, Atom or newer) and 512 MB of RAM
 - **A game fails:** see `logs/game.log` on `ROMS`. `logs/boot.log` lists the hardware found.
 - **No boot at all:** try a USB 2.0 port, then **Show boot messages**.
 
-`mitigations=off` in `boot/syslinux.cfg` trades CPU security fixes for speed. There is no
-network support in this system, so the exposure is small; remove it if you prefer.
+`mitigations=off` in `boot/syslinux.cfg` trades CPU security fixes for speed. The
+system only makes connections that you start and accepts none from outside, so the exposure is small; remove it if you prefer.
 
 ## Build it
 
 Needs only Docker: `./make.sh` (or one step: `cores`, `launcher`, `rootfs`, `image`).
-`./make.sh test` boots the image in virtual 32-bit PCs and checks the menu, games, safe graphics and shutdown.
+`./make.sh test` boots the image in virtual 32-bit PCs and checks the menu, games, controllers, simulated Wi-Fi, downloads, safe graphics and shutdown.
 
 ### Releases
 

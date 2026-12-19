@@ -12,9 +12,12 @@ udevadm trigger --type=devices --action=add
 udevadm settle --timeout=20
 [ -e /dev/fb0 ] || { modprobe simpledrm; udevadm settle --timeout=5; } 2>/dev/null
 rs-splash "Starting..."
+# A flat clock battery gives a date years ago. It is at least as late as the day this system was built.
+built=$(cat /usr/share/retrostick/built); [ "$(date +%s)" -lt "$built" ] && date -s "@$built" >/dev/null
 for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do [ -e "$g" ] && echo performance > "$g" 2>/dev/null; done
 rs-roms
 rs-sound
 [ -f /roms/logs/boot.log ] && mv /roms/logs/boot.log /roms/logs/boot-previous.log
 { cat /proc/cmdline; free -m; cat /proc/asound/cards; dmesg; } > /roms/logs/boot.log 2>/dev/null
+rs-net start </dev/null >/dev/null 2>&1 &
 exit 0

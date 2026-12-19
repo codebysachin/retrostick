@@ -5,7 +5,7 @@ apk add -q --no-progress syslinux dosfstools mtools sfdisk
 B=/out/boot-files; IMG=$(mktemp)
 # Always the same size, so that a new version can be written over the first partition of any drive that
 # already has RetroStick. Drives made with 0.1.4 have exactly 256 MB there, older ones a little more.
-mb=256; used=$(du -cm $B/* | tail -1 | cut -f1)
+mb=256; used=$(($(cat $B/* | wc -c) / 1048576 + 1))
 [ $((used + 8)) -le $mb ] || { echo "ERROR: the system needs $used MB and no longer fits its $mb MB partition"; exit 1; }
 echo "system: $used of $mb MB"
 truncate -s $((mb + 1))M $IMG

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Boots the image in QEMU and drives it. Usage: vm.py DISK OUTDIR STEP...
-Steps: wait:SECS  splash:MAXSECS  restart:MAXSECS  key:NAME[*N]  hold:NAME  press:NAME  dead:NAME  shot:NAME  still:MAXSECS (until the picture stops changing)  off:MAXSECS (wait for power-off)
+Steps: wait:SECS  splash:MAXSECS  restart:MAXSECS  key:NAME[*N]  type:TEXT  hold:NAME  press:NAME  dead:NAME  shot:NAME  still:MAXSECS (until the picture stops changing)  off:MAXSECS (wait for power-off)
        bootmenu:MAXSECS  menu:MAXSECS (until the launcher shows)  lit:MAXSECS (until a game draws)  mark:  then  change:MAXSECS (until the picture differs from the mark)"""
 import hashlib, json, os, re, socket, subprocess, sys, time
 disk, out, steps = sys.argv[1], sys.argv[2], sys.argv[3:]
@@ -9,7 +9,8 @@ env = os.environ
 q = subprocess.Popen(["qemu-system-i386", "-M", "pc", "-cpu", env.get("CPU", "coreduo"), "-m", env.get("MEM", "512"), "-smp", env.get("SMP", "1"),
     "-accel", "tcg,tb-size=256", "-vga", env.get("VGA", "std"), "-display", "none", "-serial", f"file:{out}/serial.log",
     "-device", "usb-ehci,id=u", "-drive", f"if=none,id=d,file={disk},format=raw", "-device", "usb-storage,bus=u.0,drive=d,bootindex=1",
-    *([] if env.get("NOSOUND") else ["-audiodev", "none,id=a", "-device", "AC97,audiodev=a"]), "-net", "none",
+    *([] if env.get("NOSOUND") else ["-audiodev", "none,id=a", "-device", "AC97,audiodev=a"]), *(["-nic", "user,model=e1000"] if env.get("WIRED") else ["-net", "none"]),
+    *(["-rtc", env["RTC"]] if env.get("RTC") else []),
     *(["-kernel", "/p/out/boot-files/vmlinuz", "-initrd", env["INITRD"], "-append", "quiet loglevel=3 mitigations=off"] if env.get("INITRD") else []), "-monitor", f"unix:{sock},server,nowait", "-qmp", f"unix:{sock}q,server,nowait"])
 MENU = (b"\x14\x16\x1f", b"\x10\x14\x18", b"\x10\x14\x19", b"\x10\x14\x1b")  # launcher background in 32-bit and 16-bit colour
 t0 = time.time(); s = socket.socket(socket.AF_UNIX)
@@ -53,6 +54,9 @@ for i, st in enumerate(steps):
     elif k == "key":
         name, _, n = a.partition("*")
         for _ in range(int(n or 1)): cmd(f"sendkey {name}")
+    elif k == "type":
+        names = {":": "shift-semicolon", "/": "slash", ".": "dot", "-": "minus", " ": "spc"}
+        for c in a: cmd("sendkey " + names.get(c, f"shift-{c.lower()}" if c.isupper() else c))
     elif k == "shot":
         subprocess.run(["magick", shot(a), f"{out}/{a}.png"], check=True); print(f"[{time.time()-t0:.0f}s] {a}")
     elif k in ("press", "dead"):  # hold a key until the middle of the picture changes (dead: it must not change)

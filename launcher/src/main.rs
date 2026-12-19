@@ -1,6 +1,8 @@
 mod hw;
 mod keys;
 mod logo;
+mod net;
+mod netui;
 mod systems;
 mod ui;
 
@@ -105,6 +107,11 @@ fn main() {
                     }
                 }
                 Action::SaveKeys => save_keys(&mut ui),
+                Action::Wifi => netui::Term { screen: &mut screen, cv: &mut cv, text: &mut text, input: &mut input }.wifi(),
+                Action::GetGames => {
+                    let mut term = netui::Term { screen: &mut screen, cv: &mut cv, text: &mut text, input: &mut input };
+                    if term.get_games(Path::new(ROMS)) { ui = Ui::new(ui::sections(Path::new(ROMS), builtin()), ui.keys); }
+                }
                 a => {
                     let _ = Command::new("/usr/bin/rs-halt").arg(if a == Action::Reboot { "reboot" } else { "poweroff" }).status();
                 }
