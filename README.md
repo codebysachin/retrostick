@@ -6,7 +6,7 @@ about 260 MB, so a 2 GB drive is enough and an 8 GB one leaves about 7 GB for ga
 ## Put it on a pen drive (this erases the drive)
 
 1. Get [balenaEtcher](https://etcher.balena.io) (Mac, Windows, Linux) or, on Windows, Rufus in "DD image" mode.
-2. Download `retrostick.img.gz` from the [latest release](https://github.com/codebysachin/retrostick/releases/latest),
+2. Download `retrostick-VERSION.img.gz` (for example `retrostick-0.1.4.img.gz`) from the [latest release](https://github.com/codebysachin/retrostick/releases/latest),
    choose it in Etcher (no need to unpack it), choose the pen drive, and flash.
    On Linux you can use the terminal instead, see below.
 3. Put the drive in the old PC and pick it in the boot menu (often F12, F11, F8 or Esc).
@@ -17,10 +17,11 @@ about 260 MB, so a 2 GB drive is enough and an 8 GB one leaves about 7 GB for ga
 
 ### Flashing from a Linux terminal
 
-In the folder with both downloaded files, check the download:
+In the folder with both downloaded files, check the download. Versions up to 0.1.3 are named `retrostick.img.gz`,
+without a version:
 
 ```bash
-sha256sum -c retrostick.img.gz.sha256
+sha256sum -c retrostick-VERSION.img.gz.sha256
 ```
 
 Find the pen drive by its size and model. It is a whole disk such as `sdb`, not a partition such as `sdb1`:
@@ -29,7 +30,8 @@ Find the pen drive by its size and model. It is a whole disk such as `sdb`, not 
 lsblk -d -o NAME,SIZE,MODEL,TRAN
 ```
 
-Unmount it if it was opened automatically, then write the image. Replace `sdX` with your pen drive.
+Unmount it if it was opened automatically, then write the image. Replace `sdX` with your pen drive
+and `VERSION` with the version you downloaded.
 **The wrong name erases the wrong disk.**
 
 ```bash
@@ -37,7 +39,7 @@ sudo umount /dev/sdX?*
 ```
 
 ```bash
-gunzip -c retrostick.img.gz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
+gunzip -c retrostick-VERSION.img.gz | sudo dd of=/dev/sdX bs=4M conv=fsync status=progress
 ```
 
 ## Controls

@@ -5,7 +5,7 @@ sudo umount /dev/sdX?*
 ```
 
 ```bash
-gunzip -c retrostick.img.gz | tail -c +1048577 | sudo dd of=/dev/sdX1 bs=4M conv=fsync status=progress
+gunzip -c retrostick-VERSION.img.gz | tail -c +1048577 | sudo dd of=/dev/sdX1 bs=4M conv=fsync status=progress
 ```
 
 **For a new drive, follow the README. Full flashing erases the whole drive.**
