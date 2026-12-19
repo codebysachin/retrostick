@@ -27,14 +27,23 @@ mkdir -p "$R"/{roms,boot,proc,sys,dev,run,tmp,root}
 
 K=$(ls "$R/lib/modules")
 cp "$R/boot/vmlinuz-lts" /out/boot-files/vmlinuz
-# Leave out what an offline games machine never needs.
+# Leave out what an offline games machine never needs, except small modules that graphics (cec),
+# USB sound (mc), HID (rc-core) and laptop (rfkill) drivers cannot load without.
 ( cd "${R:?}/lib/modules/${K:?}/kernel"
   for d in net drivers/{net,media,infiniband,staging,iio,isdn,atm} fs/{ocfs2,ceph,nfs,nfsd,smb,xfs,btrfs,gfs2,jfs,f2fs,afs,coda}; do
-    [ -d "./$d" ] && find "./$d" -type f -delete; done; true )
+    [ -d "./$d" ] && find "./$d" -type f ! -name 'cec.ko*' ! -name 'mc.ko*' ! -name 'rc-core.ko*' ! -name 'rfkill.ko*' -delete; done; true )
 find "${R:?}/boot" "${R:?}/lib/modules" \( -path '*/boot/*' -o -name vmlinuz \) ! -type d -delete
 for d in man doc locale icons applications qt6 mkinitfs; do
   [ -d "${R:?}/usr/share/$d" ] && find "${R:?}/usr/share/$d" -type f -delete; done
 depmod -b "$R" "$K"
+
+# A driver whose helper module was removed fails only on real hardware, so stop the build here instead.
+( cd "$R/lib/modules/$K"
+  { find . -name '*.ko*'; cat modules.builtin; } | sed 's|.*/||; s/\.ko.*//; s/-/_/g' | sort -u > /tmp/have
+  find kernel/sound kernel/drivers/{gpu,hid,ata,platform,acpi,usb/host,usb/storage} -name '*.ko*' | while read -r f; do
+    for d in $(modinfo -F depends "$f" | tr , ' '); do
+      grep -qx "${d//-/_}" /tmp/have || echo "${f##*/} needs $d"; done; done > /tmp/missing
+  if [ -s /tmp/missing ]; then echo "ERROR: drivers with missing modules:"; cat /tmp/missing; exit 1; fi )
 
 # Initramfs: static busybox plus the modules needed to reach the pen drive.
 mkdir -p "$I"/{bin,proc,sys,dev,lib/modules/$K}

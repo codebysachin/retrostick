@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds dist/retrostick.img. Needs only Docker. ./make.sh [cores|launcher|rootfs|image|all]
-# ./make.sh test [a b safe mute] boots the image in virtual PCs and checks it; pictures land in out/shots.
+# ./make.sh test [a b safe mute drivers] boots the image in virtual PCs and checks it; pictures land in out/shots.
 set -euo pipefail
 cd "$(dirname "$0")"; mkdir -p out/cores dist
 tool() { docker run --rm --cpus "${CPUS:-7}" "$@"; }
