@@ -5,6 +5,7 @@
 #   rs-net scan        prints wpa_cli's list of networks
 #   rs-net join FILE   connects with this wpa_supplicant file, and keeps it if that works
 #   rs-net forget      disconnects and deletes the saved network
+#   rs-net stop        before power-off: switches the network cards off
 #   rs-net clock       sets the clock: old PCs forget the date, and secure web sites need it
 # Exit codes: 2 wrong password, 3 no address from the router, 4 cannot reach the network,
 #             5 no Wi-Fi card, 6 Wi-Fi is switched off on the PC
@@ -56,6 +57,12 @@ case $1 in
     elif [ -f $CONF ]; then supplicant $CONF; dhcp "$W" & # go back to the network that worked
     else stop; fi
     rm -f "$2"; exit $r ;;
+  stop) # Some Wi-Fi drivers, such as the one for Intel 3945 cards, do nothing at power-off. The card would still be
+        # working while the PC turns off, and a ThinkPad R60 then needs its power cut before it starts again.
+    killall udhcpc wpa_supplicant 2>/dev/null
+    drivers=$(for d in /sys/class/net/*/phy80211; do readlink -f "${d%/phy80211}/device/driver/module"; done 2>/dev/null | sed 's|.*/||' | sort -u)
+    for n in $(ls /sys/class/net); do [ "$n" = lo ] || ip link set "$n" down 2>/dev/null; done
+    for m in $drivers; do modprobe -r "$m" 2>/dev/null; done; true ;;
   forget) rm -f $CONF; sync; W=$(wifi) && stop; true ;;
   clock) [ -f /run/clock-set ] || { touch /run/clock-set; timeout 5 ntpd -n -q -p pool.ntp.org >/dev/null 2>&1; }; true ;; # once per start
 esac

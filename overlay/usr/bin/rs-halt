@@ -1,6 +1,11 @@
 #!/bin/sh
 cd /
 if [ "$1" = reboot ]; then rs-splash "Restarting..."; else rs-splash "Shutting down..."; fi
+# "Show boot messages" also shows each step of turning off, to find a device that stops the PC from doing so.
+grep -q ignore_loglevel /proc/cmdline && echo 1 > /sys/module/kernel/parameters/initcall_debug
+rs-net stop </dev/null >/dev/null 2>&1 & n=$!
+i=0; while kill -0 $n 2>/dev/null && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done   # never wait for it forever
+{ date; echo "waited $i tenths of a second for the network cards; what is left:"; ip -o link; dmesg | tail -n 30; } > /roms/logs/shutdown.log 2>&1
 sync
 umount /roms || mount -o remount,ro /roms
 sleep 1   # everything is saved by now; leave the logo up long enough to be seen

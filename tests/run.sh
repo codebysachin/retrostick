@@ -94,7 +94,7 @@ for n in $VMS; do
   echo "== $n"; cat $O/$n/log
   case $n in net|wired) mdir -/ -b -i $D/$n.img@@$OFF ::/snes ::/nes > $O/$n/files 2>/dev/null; mdir -i $D/$n.img@@$OFF ::/snes > $O/$n/dates
     for f in red second wired; do mcopy -n -o -i $D/$n.img@@$OFF ::/snes/$f.sfc ::/config/wifi.conf $O/$n/ 2>/dev/null; done ;; esac
-  mcopy -n -o -i $D/$n.img@@$OFF ::/logs/game.log ::/logs/boot.log $O/$n/
+  mcopy -n -o -i $D/$n.img@@$OFF ::/logs/game.log ::/logs/boot.log ::/logs/shutdown.log $O/$n/
   [ $n = keys ] && mcopy -n -o -i $D/$n.img@@$OFF ::/config/keys.cfg $O/$n/
   dd if=$D/$n.img bs=1M skip=$((OFF / 1048576)) of=$D/p2 conv=sparse status=none; fsck.vfat -n $D/p2 | tail -2; rm $D/p2
 done
@@ -127,9 +127,11 @@ if has ds4; then i=0
   check ps4-quit "$(grep -c 'powered off cleanly' $O/ds4/log)" 1; fi
 if has net; then colour wifi-game $O/net/game.png FF0000; for f in red second; do check wifi-$f "$(cmp "/p/out/testroms/snes/Red Test.sfc" $O/net/$f.sfc && echo same)" same; done
   check wifi-no-junk "$(grep -cE 'old|none|slow|part' $O/net/files)" 0; check wifi-saved "$(grep -cE 'ssid=54657374204e6574|psk=[0-9a-f]{64}$' $O/net/wifi.conf)" 2
-  check wifi-password-not-stored "$(grep -ci 'right-pass' $O/net/wifi.conf)" 0; check wifi-poweroff "$(grep -c 'powered off cleanly' $O/net/log)" 1; fi
+  check wifi-password-not-stored "$(grep -ci 'right-pass' $O/net/wifi.conf)" 0
+  # Nothing but lo may be up when the PC turns off, and the Wi-Fi driver must be gone.
+  check wifi-off-first "$(grep -E '^[0-9]+: ' $O/net/shutdown.log | grep -v ' lo: ' | grep -cE 'wlan|[<,]UP[,>]') $(grep -c ' lo: ' $O/net/shutdown.log)" "0 1"; check wifi-poweroff "$(grep -c 'powered off cleanly' $O/net/log)" 1; fi
 if has wired; then check wired-game "$(cmp "/p/out/testroms/snes/Red Test.sfc" $O/wired/wired.sfc && echo same)" same
-  check wired-clock-repaired "$(grep -ci 'wired.*2005' $O/wired/dates)" 0; check wired-poweroff "$(grep -c 'powered off cleanly' $O/wired/log)" 1; fi
+  check wired-clock-repaired "$(grep -ci 'wired.*2005' $O/wired/dates)" 0; check wired-off-first "$(grep -E '^[0-9]+: e' $O/wired/shutdown.log | grep -cE '[<,]UP[,>]') $(grep -cE '^[0-9]+: e' $O/wired/shutdown.log)" "0 1"; check wired-poweroff "$(grep -c 'powered off cleanly' $O/wired/log)" 1; fi
 if [ -n "$DRV" ]; then for m in $DRIVERS; do check "driver-loads-$m" "$(grep -c "LOADED $m\." $O/drivers/serial.log)" 1; done; fi
 for n in $VMS; do check "$n-no-warnings" "$(grep -cE 'NOT SEEN|NO CHANGE|NOTHING DRAWN|DID NOT' $O/$n/log)" 0; done
 rm -f $D/*.img

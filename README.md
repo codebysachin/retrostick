@@ -98,6 +98,8 @@ Minimum: a CPU with SSE2 (Pentium 4, Pentium M, Atom or newer) and 512 MB of RAM
 
 - **Black screen:** pick **Safe graphics** in the boot menu. It is slower.
 - **A game fails:** see `logs/game.log` on `ROMS`. `logs/boot.log` lists the hardware found.
+- **The PC does not turn off, or does not start again afterwards:** see `logs/shutdown.log`. To see where it stops,
+  start with **Show boot messages** and then choose **Shut down**.
 - **No boot at all:** try a USB 2.0 port, then **Show boot messages**.
 
 `mitigations=off` in `boot/syslinux.cfg` trades CPU security fixes for speed. The
