@@ -5,9 +5,20 @@ if [ "$1" = reboot ]; then rs-splash "Restarting..."; else rs-splash "Shutting d
 grep -q ignore_loglevel /proc/cmdline && echo 1 > /sys/module/kernel/parameters/initcall_debug
 rs-net stop </dev/null >/dev/null 2>&1 & n=$!
 i=0; while kill -0 $n 2>/dev/null && [ $i -lt 50 ]; do sleep 0.1; i=$((i + 1)); done   # never wait for it forever
-{ date; echo "waited $i tenths of a second for the network cards; what is left:"; ip -o link; dmesg | tail -n 30; } > /roms/logs/shutdown.log 2>&1
+# Devices allowed to wake the PC stay powered while it is off. A ThinkPad R60 then did not start again until the pen
+# drive was pulled out, so nothing may wake it.
+for w in /sys/bus/*/devices/*/power/wakeup; do [ "$(cat "$w")" = enabled ] && echo disabled > "$w"; done 2>/dev/null
+{ date; echo "waited $i tenths of a second for the network cards; what is left:"; ip -o link; dmesg | tail -n 30; echo "drivers:" $(lsmod | awk 'NR>1{print $1}' | sort)
+  echo "may still wake the PC:" $(grep -l '^enabled' /sys/bus/*/devices/*/power/wakeup 2>/dev/null); } > /roms/logs/shutdown.log 2>&1
 sync
 umount /roms || mount -o remount,ro /roms
 sleep 1   # everything is saved by now; leave the logo up long enough to be seen
 [ "$1" = reboot ] && exec reboot -f
+# Last, disconnect the pen drive, so it is not left switched on and set up. This system runs from that drive, so the
+# final steps run from a copy of busybox in memory.
+usb=$(readlink -f "/sys/class/block/$(awk '$2 == "/boot" {sub("/dev/", "", $1); print $1; exit}' /proc/mounts)")
+while [ "$usb" != / ] && ! { [ -f "$usb/remove" ] && [ -f "$usb/busnum" ]; }; do usb=${usb%/*}; done
+if [ "$usb" != / ] && mkdir -p /run/halt && cp /bin/busybox.static /run/halt/busybox; then # busybox needs that name
+  exec /run/halt/busybox sh -c 'B=/run/halt/busybox; $B sync; echo 1 > "$1/remove"; $B sleep 1; exec $B poweroff -f' sh "$usb"
+fi
 exec poweroff -f

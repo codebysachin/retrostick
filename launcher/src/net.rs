@@ -112,21 +112,52 @@ pub fn join(ssid: &[u8], password: Option<&str>) -> Result<(), String> {
     match run(&["join", NEW_WIFI]) { (0, _) => Ok(()), (c, _) => Err(problem(c)) }
 }
 
-/// Games their makers give away. The addresses name fixed versions, so a later change cannot break them.
+/// Games their makers give away under a free licence, grouped by console and sorted by name. The addresses name fixed
+/// versions, so a later change cannot break them.
 pub struct Offer { pub name: &'static str, pub about: &'static str, pub dir: &'static str, pub file: &'static str, pub url: &'static str }
 macro_rules! offers { ($($n:literal, $a:literal, $d:literal, $f:literal, $u:literal;)*) => {
     &[$(Offer { name: $n, about: $a, dir: $d, file: $f, url: concat!("https://github.com/", $u) }),*] } }
 pub const OFFERS: &[Offer] = offers![
+    "Annalog", "explore and program machines", "nes", "Annalog.nes", "mdsteele/annalog/releases/download/v1.0.0/annalog-v1.0.0.nes";
+    "Concentration Room", "find matching cards", "nes", "Concentration Room.nes", "pinobatch/croom-nes/releases/download/v0.02a/croom.nes";
+    "Double Action Blaster Guys", "arcade platform game", "nes", "Double Action Blaster Guys.nes", "NovaSquirrel/DABG/releases/download/v2/dabg.nes";
+    "Falling", "dodge on the way down", "nes", "Falling.nes", "xram64/falling-nes/raw/52dcb8a951200562e696dfc2aba5d4d14edd0078/falling.nes";
+    "NES Runner", "endless runner", "nes", "NES Runner.nes", "zorchenhimer/nes-runner/releases/download/v1/runner.nes";
     "Nova the Squirrel", "platform game", "nes", "Nova the Squirrel.nes", "NovaSquirrel/NovaTheSquirrel/releases/download/v1.0.6a/nova.nes";
-    "Thwaite", "defend a town from missiles", "nes", "Thwaite.nes", "pinobatch/thwaite-nes/releases/download/v0.04/thwaite.nes";
     "RHDE: Furniture Fight", "build and raid houses", "nes", "RHDE.nes", "pinobatch/rhde-nes/releases/download/v0.07/rhde.nes";
+    "Thwaite", "defend a town from missiles", "nes", "Thwaite.nes", "pinobatch/thwaite-nes/releases/download/v0.04/thwaite.nes";
+    "Witch n' Wiz", "puzzle platform game", "nes", "Witch n' Wiz.nes", "mhughson/mbh-A53-witchnwiz/releases/download/v1.0.0-nesdevcompo/witchnwiz_2021_02_22_nes_dev_v_1_0_0.nes";
+    "Castle Platformer", "small platform game", "snes", "Castle Platformer.zip", "undisbeliever/castle_platformer/releases/download/v1.04/Castle.Platformer.v1.04.zip";
     "Space Rescue Squad", "platform game, short demo", "snes", "Space Rescue Squad.zip", "undisbeliever/space-rescue-squad/releases/download/game-jam-v1.1/Space.Rescue.Squad.Demo.v1.1.zip";
-    "Dragon's Castle", "platform game", "megadrive", "Dragon's Castle.bin", "sikthehedgehog/dragon/raw/master/witch.bin";
-    "Miniplanets", "puzzle platform game", "megadrive", "Miniplanets.bin", "sikthehedgehog/miniplanets/raw/master/Miniplanets%20REMIX%20Ver%20(REV04).bin";
-    "uCity", "city builder", "gbc", "uCity.gbc", "AntonioND/ucity/releases/download/v1.3/ucity.gbc";
-    "Libbet and the Magic Floor", "puzzle", "gb", "Libbet and the Magic Floor.gb", "pinobatch/libbet/releases/download/v0.08/libbet.gb";
+    "Dragon's Castle", "platform game", "megadrive", "Dragon's Castle.bin", "sikthehedgehog/dragon/raw/72ef51b648ee1e5bd1a7e9c6731b95f16cce7f28/witch.bin";
+    "Gnome Runner", "endless runner", "megadrive", "Gnome Runner.bin", "SpectatorEx/Gnome-Runner/releases/download/1.0.1/Gnome_Runner.bin";
+    "KleleAtoms", "chain reaction board game", "megadrive", "KleleAtoms.bin", "Nightwolf-47/KleleAtoms-MD/releases/download/v1.2.1/kleleatoms-md-121.bin";
+    "Miniplanets", "puzzle platform game", "megadrive", "Miniplanets.bin", "sikthehedgehog/miniplanets/raw/0ac9c395289cc5d0837c96d45e61a27300e8eebc/Miniplanets%20REMIX%20Ver%20(REV04).bin";
+    "Retail Clerk '89", "short adventure", "megadrive", "Retail Clerk '89.zip", "huguesjohnson/RetailClerk89/releases/download/v1.0.1/RetailClerk89_2020-09-01.zip";
+    "2048", "number puzzle", "mastersystem", "2048.sms", "grz0zrg/2048-SMS/raw/f4c086d626a1cc257c35da85ca1ec24cdbcc25bc/2048.sms";
+    "Sub Rescue", "save divers by submarine", "mastersystem", "Sub Rescue.zip", "haroldo-ok/sub-rescue/releases/download/v0.3/sub_rescue-0.3.zip";
     "Adjustris", "falling blocks", "gb", "Adjustris.gb", "tbsp/Adjustris/releases/download/v1.1/adjustris.gb";
+    "Big2Small", "puzzle", "gb", "Big2Small.gb", "mdsteele/big2small/releases/download/v1.0.0/big2small.gb";
+    "GB Corp.", "run a game company", "gb", "GB Corp.gb", "drludos/GBcorp/releases/download/1.0/gbcorp.gb";
+    "Libbet and the Magic Floor", "puzzle", "gb", "Libbet and the Magic Floor.gb", "pinobatch/libbet/releases/download/v0.08/libbet.gb";
+    "Max Pirate Extra Boom", "top-down action", "gb", "Max Pirate Extra Boom.gb", "MWehrstedt/MaxPirateExtra/releases/download/v1.0/maxpirateeb.gb";
+    "Porklike", "dungeon crawler", "gb", "Porklike.gb", "binji/porklike.gb/releases/download/v1.0.14/porklike.gb";
+    "Renegade Rush", "car combat", "gb", "Renegade Rush.gb", "QuinnPainter/Renegade-Rush/releases/download/v1.0/RenegadeRush.gb";
+    "Rhythm Land", "rhythm games", "gb", "Rhythm Land.gb", "sinusoid-studios/rhythm-land/releases/download/v1.0.1/rhythm-land.gb";
     "Shock Lobster", "action", "gb", "Shock Lobster.zip", "tbsp/shock-lobster/releases/download/3/Shock.Lobster.zip";
+    "Wyrmhole", "space shooter", "gb", "Wyrmhole.gb", "QuinnPainter/Wyrmhole/releases/download/1.1/Wyrmhole.gb";
+    "CrossConnect", "puzzle", "gbc", "CrossConnect.gbc", "QuinnPainter/CrossConnect/releases/download/1.0/CrossConnect.gbc";
+    "GBHack", "dungeon crawler", "gbc", "GBHack.gbc", "statico/gbhack/raw/e7848cd56edf51f7a6bf92d46542988ea004491c/site/gbhack.gbc";
+    "Geometrix", "puzzle", "gbc", "Geometrix.gbc", "AntonioND/geometrix/raw/8f5467ec225e21d67b2e6621eabede70dc6cc8fa/geometrix.gbc";
+    "Rebound", "bouncing ball game", "gbc", "Rebound.gbc", "DevEd2/Rebound/releases/download/GBCompo21-v1.4.3/Rebound.gbc";
+    "uCity", "city builder", "gbc", "uCity.gbc", "AntonioND/ucity/releases/download/v1.3/ucity.gbc";
+    "Blind Jump", "action adventure", "gba", "Blind Jump.gba", "evanbowman/blind-jump-portable/releases/download/2021.11.20.0/BlindJump.gba";
+    "Feline", "cat platform game", "gba", "Feline.gba", "foopod/gbaGamejam2021/releases/download/day-88/feline-88.gba";
+    "Skyland", "castle strategy", "gba", "Skyland.gba", "evanbowman/skyland-gba/releases/download/2022.1.7.0/Skyland.gba";
+    "Solar Guard", "space action", "gba", "Solar Guard.gba", "Deft-Spade/Solar-Guard/releases/download/GBA-JAM-2021/Solar_Guard_GBA_JAM_2021.gba";
+    "uCity Advance", "city builder", "gba", "uCity Advance.gba", "AntonioND/ucity-advance/releases/download/v1.0.3/ucity-advance-v1.0.3.gba";
+    "Berta and the Butterflies", "catch butterflies", "atari2600", "Berta and the Butterflies.bin", "vandalton/BertaAndButterflies/releases/download/v1.00/berta-and-butterflies.v1.00.ntsc.en.bin";
+    "Legendary Spear", "action", "atari2600", "Legendary Spear.bin", "DChristianson/legendary-spear/releases/download/v1.1/LegendarySpear_NTSC.bin";
 ];
 
 pub fn console(dir: &str) -> &'static System { SYSTEMS.iter().find(|s| s.dir == dir).expect("console") }
@@ -262,6 +293,8 @@ mod tests {
             assert_eq!(url, o.url);
             assert!(fits.iter().any(|s| s.dir == o.dir) && file_name(o.file) == o.file, "{}", o.name);
         }
+        let place = |o: &Offer| (SYSTEMS.iter().position(|s| s.dir == o.dir), o.name.to_lowercase());
+        assert!(OFFERS.windows(2).all(|w| place(&w[0]) < place(&w[1])), "grouped, sorted, none twice");
     }
     #[test]
     fn reads_sizes() {

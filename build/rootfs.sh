@@ -49,7 +49,10 @@ for f in iwlwifi-3945-2.ucode iwlwifi-4965-2.ucode iwlwifi-5000-5.ucode regulato
 # graphics (cec), USB sound (mc), HID (rc-core) and laptop (rfkill) drivers cannot load without.
 ( cd "${R:?}/lib/modules/${K:?}/kernel"
   for d in net drivers/{net,media,infiniband,staging,iio,isdn,atm} fs/{ocfs2,ceph,nfs,nfsd,smb,xfs,btrfs,gfs2,jfs,f2fs,afs,coda}; do
-    [ -d "./$d" ] && find "./$d" -type f ! -name 'cec.ko*' ! -name 'mc.ko*' ! -name 'rc-core.ko*' ! -name 'rfkill.ko*' | grep -vxFf /tmp/netkeep | xargs -r rm; done; true )
+    [ -d "./$d" ] && find "./$d" -type f ! -name 'cec.ko*' ! -name 'mc.ko*' ! -name 'rc-core.ko*' ! -name 'rfkill.ko*' | grep -vxFf /tmp/netkeep | xargs -r rm; done
+  # Watchdog timers, the memory modules' information bus and security chips. The first two work on the Intel chip that also
+  # turns the PC on and off. Ubuntu does not load them either, and a ThinkPad R60 did not start again after a shutdown.
+  find drivers/watchdog drivers/char/tpm drivers/i2c/busses/i2c-i801.ko* -name '*.ko*' -delete; true )
 find "${R:?}/boot" "${R:?}/lib/modules" \( -path '*/boot/*' -o -name vmlinuz \) ! -type d -delete
 for d in man doc locale icons applications qt6 mkinitfs; do
   [ -d "${R:?}/usr/share/$d" ] && find "${R:?}/usr/share/$d" -type f -delete; done

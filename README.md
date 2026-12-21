@@ -82,7 +82,8 @@ the letters shown. RetroStick connects to it by itself from then on. A network c
 
 **Get games** downloads straight to the drive, so no second computer is needed:
 
-- Pick one of the ten free games in the list. They come from their makers' own pages.
+- Pick one of the 40 free games in the list. They come from their makers' own pages, under free licences. Left and
+  Right move ten lines at a time.
 - Or choose **Enter a web address** and type a direct link to a game file, such as `example.org/game.nes`.
   The address must end in the file name. Download only games you have the right to use.
 

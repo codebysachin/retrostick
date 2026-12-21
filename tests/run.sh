@@ -54,6 +54,7 @@ answer() { echo "key:ret wait:1 mark: change:60 still:10 shot:$1"; }
 fetch() { echo "key:ret still:5 key:backspace*$1 type:$2 key:ret wait:9 still:30 shot:$3 key:ret still:5"; }
 NET="menu:200 still:15 key:down key:ret still:20 shot:offline key:ret wait:1 mark: change:60 still:10 shot:networks"
 NET+=" key:ret still:5 type:wrong-password shot:password $(answer wrong) key:ret still:5 key:ret still:5 type:Right-Pass.1 $(answer connected) key:ret still:10 shot:games"
+NET+=" key:right*2 still:5 shot:games2 key:right*3 still:5 shot:games3 key:left*5 still:5"
 NET+=" $(fetch 8 http://10.9.9.1/red.sfc downloaded) $(fetch 8 http://10.9.9.1/old.nes webpage) $(fetch 23 http://10.9.9.1/none.nes missing)"
 NET+=" key:ret still:5 key:backspace*24 type:http://10.9.9.1/slow.nes key:ret wait:8 shot:slow key:esc still:10 shot:cancelled key:esc still:5"
 NET+=" key:ret still:5 key:ret mark: key:ret change:90 lit:60 still:20 shot:game hold:esc menu:60 key:esc still:5 key:up*2 key:ret splash:60 wait:5"
@@ -129,7 +130,7 @@ if has net; then colour wifi-game $O/net/game.png FF0000; for f in red second; d
   check wifi-no-junk "$(grep -cE 'old|none|slow|part' $O/net/files)" 0; check wifi-saved "$(grep -cE 'ssid=54657374204e6574|psk=[0-9a-f]{64}$' $O/net/wifi.conf)" 2
   check wifi-password-not-stored "$(grep -ci 'right-pass' $O/net/wifi.conf)" 0
   # Nothing but lo may be up when the PC turns off, and the Wi-Fi driver must be gone.
-  check wifi-off-first "$(grep -E '^[0-9]+: ' $O/net/shutdown.log | grep -v ' lo: ' | grep -cE 'wlan|[<,]UP[,>]') $(grep -c ' lo: ' $O/net/shutdown.log)" "0 1"; check wifi-poweroff "$(grep -c 'powered off cleanly' $O/net/log)" 1; fi
+  check wifi-off-first "$(grep -E '^[0-9]+: ' $O/net/shutdown.log | grep -v ' lo: ' | grep -cE 'wlan|[<,]UP[,>]') $(grep -c ' lo: ' $O/net/shutdown.log)" "0 1"; check wifi-no-chip-drivers "$(grep -c '^drivers: .*usb' $O/net/shutdown.log) $(grep '^drivers:' $O/net/shutdown.log | grep -cE 'iTCO|i2c_i801|tpm|wdt')" "1 0"; check wifi-wake-off "$(grep -c '^may still wake the PC: *$' $O/net/shutdown.log)" 1; check wifi-poweroff "$(grep -c 'powered off cleanly' $O/net/log)" 1; fi
 if has wired; then check wired-game "$(cmp "/p/out/testroms/snes/Red Test.sfc" $O/wired/wired.sfc && echo same)" same
   check wired-clock-repaired "$(grep -ci 'wired.*2005' $O/wired/dates)" 0; check wired-off-first "$(grep -E '^[0-9]+: e' $O/wired/shutdown.log | grep -cE '[<,]UP[,>]') $(grep -cE '^[0-9]+: e' $O/wired/shutdown.log)" "0 1"; check wired-poweroff "$(grep -c 'powered off cleanly' $O/wired/log)" 1; fi
 if [ -n "$DRV" ]; then for m in $DRIVERS; do check "driver-loads-$m" "$(grep -c "LOADED $m\." $O/drivers/serial.log)" 1; done; fi
