@@ -14,6 +14,8 @@ use ui::{Action, Canvas, Text, Ui};
 const CORES: &str = "/usr/lib/libretro";
 const ROMS: &str = "/roms";
 const KEYS: &str = "/roms/config/keys.cfg";
+/// run-game uses the low lag settings unless this file exists.
+const LAG_OFF: &str = "/roms/config/low-lag-off";
 
 fn core_path(core: &str) -> PathBuf { Path::new(CORES).join(format!("{core}_libretro.so")) }
 
@@ -42,6 +44,12 @@ fn play(g: &Game) -> Option<String> {
 
 fn save_keys(ui: &mut Ui) {
     if let Err(e) = ui.keys.save(Path::new(KEYS)) { ui.message = Some(format!("Could not save the keys: {e}")); }
+}
+
+fn new_ui(keys: Keys) -> Ui {
+    let mut ui = Ui::new(ui::sections(Path::new(ROMS), builtin()), keys);
+    ui.low_lag = !Path::new(LAG_OFF).exists();
+    ui
 }
 
 fn main() {
@@ -75,7 +83,7 @@ fn main() {
     // launcher --text   gives the screen back to the text console
     if args.get(1).map(String::as_str) == Some("--text") { return hw::console_graphics(false); }
 
-    let mut ui = Ui::new(ui::sections(Path::new(ROMS), builtin()), Keys::load(Path::new(KEYS)));
+    let mut ui = new_ui(Keys::load(Path::new(KEYS)));
     // Written on every start, so games always use what the Controls screen shows.
     if let Err(e) = ui.keys.save(Path::new(KEYS)) { eprintln!("launcher: could not save the keys: {e}"); }
     loop {
@@ -93,7 +101,7 @@ fn main() {
             match ui.key(input.next()) {
                 Action::None => {}
                 Action::Play(g) => break g,
-                Action::Rescan => ui = Ui::new(ui::sections(Path::new(ROMS), builtin()), ui.keys),
+                Action::Rescan => ui = new_ui(ui.keys),
                 Action::SetKey(button) => {
                     ui.waiting = Some(button);
                     ui.draw(&mut cv, &mut text);
@@ -107,10 +115,14 @@ fn main() {
                     }
                 }
                 Action::SaveKeys => save_keys(&mut ui),
+                Action::LowLag => {
+                    let done = if ui.low_lag { std::fs::write(LAG_OFF, "") } else { std::fs::remove_file(LAG_OFF) };
+                    match done { Ok(()) => ui.low_lag = !ui.low_lag, Err(e) => ui.message = Some(format!("Could not save the setting: {e}")) }
+                }
                 Action::Wifi => netui::Term { screen: &mut screen, cv: &mut cv, text: &mut text, input: &mut input }.wifi(),
                 Action::GetGames => {
                     let mut term = netui::Term { screen: &mut screen, cv: &mut cv, text: &mut text, input: &mut input };
-                    if term.get_games(Path::new(ROMS)) { ui = Ui::new(ui::sections(Path::new(ROMS), builtin()), ui.keys); }
+                    if term.get_games(Path::new(ROMS)) { ui = new_ui(ui.keys); }
                 }
                 a => {
                     let _ = Command::new("/usr/bin/rs-halt").arg(if a == Action::Reboot { "reboot" } else { "poweroff" }).status();

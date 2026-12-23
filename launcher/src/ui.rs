@@ -60,11 +60,11 @@ pub enum Key { Up, Down, PageUp, PageDown, Ok, Back }
 pub enum Press { Key(Key), Char(char), Erase, Done }
 
 #[derive(Debug, PartialEq)]
-pub enum Action { None, Play(Game), SetKey(usize), SaveKeys, GetGames, Wifi, Rescan, Reboot, PowerOff }
+pub enum Action { None, Play(Game), SetKey(usize), SaveKeys, LowLag, GetGames, Wifi, Rescan, Reboot, PowerOff }
 
 pub struct Section { pub name: String, pub color: u32, pub games: Vec<Game> }
 
-const MENU: [&str; 6] = ["Get games", "Wi-Fi", "Controls", "Rescan games", "Restart", "Shut down"];
+const MENU: [&str; 7] = ["Get games", "Wi-Fi", "Controls", "Low lag", "Rescan games", "Restart", "Shut down"];
 
 pub struct Ui {
     pub sections: Vec<Section>,
@@ -73,6 +73,7 @@ pub struct Ui {
     home_sel: usize,
     controls: bool,
     pub keys: Keys,
+    pub low_lag: bool,
     /// The button that is waiting for its new key.
     pub waiting: Option<usize>,
     pub message: Option<String>,
@@ -80,7 +81,7 @@ pub struct Ui {
 
 impl Ui {
     pub fn new(sections: Vec<Section>, keys: Keys) -> Self {
-        Ui { sections, open: None, sel: 0, home_sel: 0, controls: false, keys, waiting: None, message: None }
+        Ui { sections, open: None, sel: 0, home_sel: 0, controls: false, keys, low_lag: true, waiting: None, message: None }
     }
     fn len(&self) -> usize {
         if self.controls { return BUTTONS.len() + 1; } // the last row restores the standard keys
@@ -107,8 +108,9 @@ impl Ui {
                     0 => return Action::GetGames,
                     1 => return Action::Wifi,
                     2 => { self.home_sel = self.sel; self.controls = true; self.sel = 0; }
-                    3 => return Action::Rescan,
-                    4 => return Action::Reboot,
+                    3 => return Action::LowLag,
+                    4 => return Action::Rescan,
+                    5 => return Action::Reboot,
                     _ => return Action::PowerOff,
                 },
             },
@@ -126,7 +128,7 @@ impl Ui {
             None if self.controls && i < BUTTONS.len() => Row::new(BUTTONS[i].0, self.keys.label(i), accent),
             None if self.controls => Row::new("Restore standard keys", "", DIM),
             None if i < self.sections.len() => { let s = &self.sections[i]; Row::new(&s.name, &s.games.len().to_string(), s.color) }
-            None => Row::new(MENU[i - self.sections.len()], "", DIM),
+            None => { let m = MENU[i - self.sections.len()]; Row::new(m, match (m, self.low_lag) { ("Low lag", true) => "On", ("Low lag", _) => "Off", _ => "" }, DIM) }
         };
         let empty = self.open.is_none() && !self.controls && self.sections.iter().all(|s| s.name == "Built-in games");
         let note = if empty { "No games yet: choose Get games, or copy ROMs to the ROMS drive, one folder per console." } else { "" };
@@ -242,6 +244,8 @@ mod tests {
         u.key(Key::Down);
         assert_eq!(u.key(Key::Ok), Action::Wifi);
         u.key(Key::Down); u.key(Key::Down);
+        assert_eq!(u.key(Key::Ok), Action::LowLag);
+        u.key(Key::Down);
         assert_eq!(u.key(Key::Ok), Action::Rescan);
     }
     #[test]

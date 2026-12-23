@@ -95,6 +95,13 @@ Mega-CD and Lynx need BIOS files that you supply. There is no Bluetooth or onlin
 
 Minimum: a CPU with SSE2 (Pentium 4, Pentium M, Atom or newer) and 512 MB of RAM.
 
+## Low lag
+
+**Low lag** in the menu is on by default. Buttons and sound then respond faster on the 8-bit and 16-bit consoles.
+PlayStation, arcade and Game Boy Advance games, and **Safe graphics**, always use the normal settings, because they
+need the spare time to run smoothly. If a game stutters or its sound crackles, select **Low lag** to switch it off.
+A TV adds its own delay, so use its game mode.
+
 ## If something goes wrong
 
 - **Black screen:** pick **Safe graphics** in the boot menu. It is slower.

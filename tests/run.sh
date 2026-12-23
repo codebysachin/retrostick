@@ -40,9 +40,10 @@ game() { echo "key:ret mark: key:ret change:90 lit:60 still:20 shot:$1 hold:esc 
 A="menu:200 still:15 shot:0_menu"; for g in 1_nes 2_snes 3_megadrive 4_gbc; do A+=" $(game $g) key:esc key:down"; done; A+=" key:up*6 wait:1 shot:restart_chosen key:ret restart:60"
 B="bootmenu:40 shot:bootmenu splash:200 menu:200 key:down*4"; for g in 5_gba 6_psx; do B+=" $(game $g) key:esc key:down"; done
 B+=" key:ret mark: key:ret change:90 menu:90 still:15 shot:7_arcade_error key:ret key:esc key:down"
-B+=" $(game 8_2048) key:down mark: key:ret change:90 lit:60 still:8 shot:9_mrboom hold:esc menu:40 key:esc key:up*2 wait:1 key:down*2 key:down*6 key:ret off:40"
+B+=" $(game 8_2048) key:down mark: key:ret change:90 lit:60 still:8 shot:9_mrboom hold:esc menu:40 key:esc key:up*2 wait:1 key:down*2 key:down*7 key:ret off:40"
 SAFE="bootmenu:40 wait:0.5 key:down shot:s_bootmenu key:ret splash:200 menu:200 still:15 shot:s_menu $(game s_2048) key:esc key:up key:ret off:40"
-MUTE="menu:200 key:down $(game m_snes) key:esc key:down $(game m_megadrive)"
+# Low lag is switched off between the two games, so the second one must use the normal settings.
+MUTE="menu:200 key:down $(game m_snes) key:esc key:up*5 still:5 shot:lag_on key:ret still:5 shot:lag_off key:up*9 $(game m_megadrive)"
 PAD="b:z y:a select:shift_r start:ret up:up down:down left:left right:right a:x x:s l:q r:w"
 KEYS="menu:200 key:ret mark: key:ret change:90 lit:60 still:20 shot:idle"; for p in $PAD; do KEYS+=" press:${p#*:}"; done
 # Controls screen: A to the 1 key (L2 had it), B to K, X to H. K and H were emulator shortcuts for pause and reset.
@@ -99,6 +100,7 @@ for n in $VMS; do
   [ $n = keys ] && mcopy -n -o -i $D/$n.img@@$OFF ::/config/keys.cfg $O/$n/
   dd if=$D/$n.img bs=1M skip=$((OFF / 1048576)) of=$D/p2 conv=sparse status=none; fsck.vfat -n $D/p2 | tail -2; rm $D/p2
 done
+lag() { sed -n '/^lag settings:/,$s/.*"\(.*\)"/\1/p' $O/$1/game.log | xargs; }
 echo "== checks"; bad=0; has() { [[ " $VMS " = *" $1 "* ]]; }
 check() { if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: expected $3, got $2"; bad=1; fi; }
 # Colours may differ by up to 8 of 255 per channel: 16-bit screens and the GPU path round differently.
@@ -108,10 +110,11 @@ if has a; then colour nes $O/a/1_nes.png 4ADF4A; colour snes $O/a/2_snes.png FF0
   check logo-restarting "$(grep -c '^logo while restarting' $O/a/log)" 1; check restarts "$(grep -c '^boot menu after restarting' $O/a/log)" 1; fi
 if has b; then colour gba $O/b/5_gba.png FF00FF; colour psx $O/b/6_psx.png 00CBCE; colour arcade-error-box $O/b/7_arcade_error.png 5A2430; colour 2048 $O/b/8_2048.png FAF8EF
   for l in bootmenu "while starting" "while shutting down"; do check "logo-${l##* }" "$(grep -c "\(logo $l\|\] $l\)\$" $O/b/log)" 1; done
+  check low-lag-on "$(lag b)" "2 8 true 64"; check low-lag-sound "$(grep -cE "Buffer size: (28|30|32)[0-9]{2} frames" $O/b/game.log)" 1
   check poweroff "$(grep -c 'powered off cleanly' $O/b/log)" 1; fi
 if has safe; then check logo-safe-graphics "$(grep -c '^logo while' $O/safe/log)" 2; colour safe-game $O/safe/s_2048.png FAF8EF; check safe-mode-used "$(grep -c nomodeset $O/safe/boot.log | sed 's/[1-9].*/yes/')" yes
   check safe-poweroff "$(grep -c 'powered off cleanly' $O/safe/log)" 1; fi
-if has mute; then colour no-sound-snes $O/mute/m_snes.png FF0000; colour no-sound-megadrive $O/mute/m_megadrive.png 0000EF; check no-sound-card "$(grep -c "cannot find card '0'" $O/mute/game.log)" 1; fi
+if has mute; then check low-lag-off "$(lag mute)" "3 0 false 96"; colour no-sound-snes $O/mute/m_snes.png FF0000; colour no-sound-megadrive $O/mute/m_megadrive.png 0000EF; check no-sound-card "$(grep -c "cannot find card '0'" $O/mute/game.log)" 1; fi
 c=(FF0000 00FF00 0000FF FFFF00 FF00FF 00FFFF FF7B00 7B00FF 007B00 7B0000 00007B FF7BFF); i=0
 if has keys; then
   for p in $PAD; do colour "button-${p%:*}" $O/keys/press_${p#*:}.png ${c[i]}; i=$((i + 1)); done

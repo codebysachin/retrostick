@@ -1,9 +1,24 @@
 #!/bin/sh
 # run-game CORE [ROM]
 core=$1; shift
-# The Controls screen of the menu writes keys.cfg; it wins over the saved settings.
 export HOME=/root XDG_RUNTIME_DIR=/run
-retroarch -v -f -c /roms/config/retroarch.cfg --appendconfig=/roms/config/keys.cfg -L "$core" "$@" >/roms/logs/game.log 2>&1 </dev/null
+# Low lag, for consoles that need little work. Two pictures in the queue instead of three show each frame one screen
+# refresh earlier. The automatic frame delay reads the buttons later in each refresh: at most 8 ms, less as soon as
+# frames take longer. Heavier consoles and software drawing keep the spare picture and sound that hide slow frames.
+images=3 delay=0 auto=false sound=96
+name=${core##*/}
+case ${name%_libretro.so} in fceumm|snes9x2010|genesis_plus_gx|gambatte|stella2014|prosystem|handy|mednafen_ngp|mednafen_wswan|2048|mrboom)
+  [ -e /roms/config/low-lag-off ] || grep -q nomodeset /proc/cmdline || { images=2 delay=8 auto=true sound=64; } ;; esac
+# Always all four values: the emulator saves its settings, so one game's values would stay for the next.
+cat > /run/lag.cfg <<C
+video_max_swapchain_images = "$images"
+video_frame_delay = "$delay"
+video_frame_delay_auto = "$auto"
+audio_latency = "$sound"
+C
+# The Controls screen of the menu writes keys.cfg; it wins over the saved settings.
+retroarch -v -f -c /roms/config/retroarch.cfg "--appendconfig=/run/lag.cfg|/roms/config/keys.cfg" -L "$core" "$@" >/roms/logs/game.log 2>&1 </dev/null
 rc=$?
+{ echo "lag settings:"; cat /run/lag.cfg; } >> /roms/logs/game.log
 sync
 exit $rc
